@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#9b1c28">
+<title>Ronda de extintores</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--ink:#17263d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a2b;--card:#1a2840;--ink:#edf2fa;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:#9b1c28;color:#fff;padding:14px 16px}header b{font-size:1.3rem}
+main{max-width:30rem;margin:auto;padding:16px}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:2px solid #7b879c;border-radius:10px;padding:10px;width:100%;margin-bottom:8px}
+button{font-weight:700;cursor:pointer}.main{background:#9b1c28;border-color:#9b1c28;color:#fff}
+.item{text-align:left}.pencil{display:block;height:10px;border-radius:3px;margin:6px 0;width:var(--w);background:var(--c);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%)}
+.q{background:var(--card);border-radius:10px;padding:10px;margin-bottom:8px}.q div{display:flex;gap:6px;margin-top:6px}.q button{margin:0;font-size:.85rem}
+.q button[aria-pressed=true]{background:#17663f;border-color:#17663f;color:#fff}
+.q button.nc[aria-pressed=true]{background:#c6202e;border-color:#c6202e}
+</style></head><body>
+<header><b>Ronda de extintores</b><div id="status" role="status"></div></header>
+<main id="v"></main>
+<script>
+const $=id=>document.getElementById(id), v=$('v');
+const ITENS={acesso:'Acesso desobstruído',sinalizacao:'Sinalização visível',lacre:'Lacre e pino intactos',manometro:'Manômetro na faixa verde',mangueira:'Mangueira e bico sem danos'};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const set=(k,x)=>localStorage.setItem(k,JSON.stringify(x));
+let cfg=get('cfg',null), alvo=new URLSearchParams(location.search).get('id'), enviando=false, aviso='';
+
+// Fila offline no IndexedDB (aguenta fotos)
+const db=new Promise((ok,erro)=>{const r=indexedDB.open('brigada',1);r.onupgradeneeded=()=>r.result.createObjectStore('fila',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>erro(r.error)});
+const fila=async(modo,fn)=>{const d=await db;return new Promise((ok,erro)=>{const t=d.transaction('fila',modo),r=fn(t.objectStore('fila'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>erro(t.error)})};
+
+async function api(corpo){
+  const r=await fetch(cfg.url,{method:'POST',body:JSON.stringify({chave:cfg.chave,...corpo})});
+  return r.json();
+}
+async function estado(){
+  const n=(await fila('readonly',s=>s.getAll())).length;
+  $('status').textContent=(navigator.onLine?'Conectado':'Sem internet')+'. '+(n?n+' aguardando envio. ':'Nada pendente. ')+aviso;
+}
+async function sincronizar(){
+  if(!cfg){ aviso='Configure o aplicativo.'; await estado(); return false; }
+  if(enviando){ await estado(); return false; }
+  if(!navigator.onLine){ aviso='Sem internet. Inspeções permanecem salvas no aparelho.'; await estado(); return false; }
+  enviando=true; aviso='Sincronizando com o servidor...'; await estado();
+  let sucesso=true;
+  try{
+    for(const d of await fila('readonly',s=>s.getAll())){
+      const r=await api({acao:'inspecionar',dados:d});
+      if(r && r.ok===true){
+        await fila('readwrite',s=>s.delete(d.id));
+      }else{
+        sucesso=false;
+        aviso='Servidor recusou '+d.idExtintor+': '+(r?.erro||'resposta sem confirmação');
+        break;
+      }
+    }
+    if(sucesso){
+      const r=await api({acao:'listar'});
+      if(r && r.ok===true && Array.isArray(r.extintores)){
+        set('ext',r.extintores);
+        aviso='Servidor confirmou a sincronização e a lista foi atualizada.';
+      }else{
+        sucesso=false;
+        aviso='Não foi possível atualizar a lista: '+(r?.erro||'resposta inválida do servidor');
+      }
+    }
+  }catch(e){
+    sucesso=false;
+    aviso='Falha na comunicação: '+(e.message||'erro desconhecido')+'. Inspeções mantidas no aparelho.';
+  }finally{
+    enviando=false;
+    await estado();
+    if($('lista')) lista();
+  }
+  return sucesso;
+}
+function config(){
+  v.innerHTML=`<p>Configure este aparelho uma única vez.</p>
+  <label>URL do app da web<input id="u" value="${esc(cfg?.url)}"></label>
+  <label>Chave do app<input id="c" type="password" value="${esc(cfg?.chave)}"></label>
+  <label>Seu ID de bombeiro<input id="b" placeholder="BC-001" value="${esc(cfg?.bombeiro)}"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar configuração</button>`;
+  $('s').onclick=()=>{
+    const url=$('u').value.trim(),chave=$('c').value.trim(),bombeiro=$('b').value.trim().toUpperCase();
+    if(!url.startsWith('https://script.google.com/')||!chave||!bombeiro)return $('m').textContent='Preencha os três campos com a URL do Apps Script.';
+    cfg={url,chave,bombeiro};set('cfg',cfg);abrir();
+  };
+}
+function lista(){
+  const ext=get('ext',[]);
+  v.innerHTML='<div id="lista"></div><button class="main" id="qr">Ler QR Code pela câmera</button><button id="a">Atualizar e enviar</button><button id="g">Configurações</button>';
+  $('lista').innerHTML=ext.map((e,i)=>{
+    const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
+    const [c,t]=isNaN(n)?['#7b879c','Sem data de validade']:n<0?['#c6202e','Vencido']:n<=30?['#e8a300','Vence em '+n+' dias']:['#17804a','Em dia'];
+    return `<button class="item" data-i="${i}">${esc(e.ID)}, ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${t}</button>`;
+  }).join('')||'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>';
+  v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
+  $('a').onclick=sincronizar;$('g').onclick=config;$('qr').onclick=lerQr;
+}
+async function lerQr(){
+  if(!navigator.mediaDevices?.getUserMedia){
+    aviso='Este navegador não permite acesso à câmera. Abra pelo Chrome usando HTTPS.';
+    await estado();return;
+  }
+  if(!('BarcodeDetector' in window)){
+    aviso='Leitor QR nativo não disponível neste navegador. Atualize o Chrome ou use a busca manual do equipamento.';
+    await estado();return;
+  }
+  let stream=null, timer=null;
+  v.innerHTML=`<h2>Ler QR Code do extintor</h2><video id="qrvideo" playsinline autoplay style="width:100%;border-radius:12px;background:#111"></video><p id="qrm" role="status">Aponte a câmera para o QR Code.</p><button id="qrcancel">Cancelar</button>`;
+  try{
+    const detector=new BarcodeDetector({formats:['qr_code']});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    const video=$('qrvideo');video.srcObject=stream;await video.play();
+    $('qrcancel').onclick=()=>{clearInterval(timer);stream.getTracks().forEach(t=>t.stop());lista()};
+    timer=setInterval(async()=>{
+      try{
+        const codes=await detector.detect(video);
+        if(!codes.length)return;
+        const raw=(codes[0].rawValue||'').trim();
+        let id=raw;
+        try{
+          const u=new URL(raw);
+          id=u.searchParams.get('id')||u.pathname.split('/').filter(Boolean).pop()||raw;
+        }catch(e){}
+        const equipamentos=get('ext',[]);
+        const equipamento=equipamentos.find(x=>String(x.ID).toUpperCase()===String(id).toUpperCase());
+        if(equipamento){
+          clearInterval(timer);stream.getTracks().forEach(t=>t.stop());inspecao(equipamento);
+        }else{
+          $('qrm').textContent='QR lido ('+id+'), mas esse ID não está na lista. Atualize os equipamentos.';
+        }
+      }catch(e){$('qrm').textContent='Erro ao ler QR: '+e.message}
+    },400);
+  }catch(e){
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    aviso='Não foi possível abrir a câmera: '+e.message;
+    await estado();lista();
+  }
+}
+async function comprimir(arquivo){
+  const img=await createImageBitmap(arquivo),f=Math.min(1,1280/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=img.width*f;c.height=img.height*f;
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.7).split(',')[1];
+}
+function inspecao(e){
+  const r={};
+  v.innerHTML=`<h2>${esc(e.ID)}: ${esc(e.Local_exato)}</h2><p>${esc(e.Tipo)} ${esc(e.Capacidade)}</p>`+
+  Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
+  `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
+  v.querySelectorAll('[data-k] button').forEach(b=>b.onclick=()=>{const g=b.parentNode;r[g.dataset.k]=b.textContent;[...g.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('x').onclick=lista;
+  $('s').onclick=async()=>{
+    const arq=$('f').files[0];
+    if(Object.keys(ITENS).some(k=>!r[k]))return $('m').textContent='Responda todos os itens.';
+    if(Object.values(r).includes('Não conforme')&&!arq)return $('m').textContent='Tire uma foto da não conformidade.';
+    $('s').disabled=true;
+    try{
+      const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,...r,observacao:$('o').value,foto:arq?await comprimir(arq):''};
+      await fila('readwrite',s=>s.put(d));
+      $('m').textContent='Inspeção guardada no aparelho. Enviando ao servidor...';
+      const enviado=await sincronizar();
+      if(enviado){
+        $('m').textContent='Inspeção recebida e confirmada pelo servidor.';
+        setTimeout(lista,1200);
+      }else{
+        $('m').textContent='Inspeção guardada no aparelho, mas o envio NÃO foi confirmado. Verifique a mensagem no topo e tente Atualizar e enviar.';
+        $('s').disabled=false;
+      }
+    }catch(x){$('s').disabled=false;$('m').textContent='Não foi possível salvar no aparelho: '+(x.message||'erro desconhecido')}
+  };
+}
+async function abrir(){
+  if(!cfg)return config();
+  lista();await sincronizar();
+  if(alvo){const e=get('ext',[]).find(x=>x.ID===alvo);if(e){alvo=null;inspecao(e)}}
+}
+addEventListener('online',sincronizar);addEventListener('offline',estado);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+estado();abrir();
+</script></body></html>

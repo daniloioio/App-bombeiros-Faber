@@ -1,0 +1,17 @@
+const CACHE = 'brigada-v1';
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.add('./')));
+  self.skipWaiting();
+});
+// Tenta a rede primeiro; sem sinal, usa a cópia salva (inclusive com ?id=)
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith(fetch(e.request).then(r => {
+    if (r.ok) {
+      const copia = r.clone();
+      caches.open(CACHE).then(c => c.put(url.pathname, copia));
+    }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
