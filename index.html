@@ -1,145 +1,224 @@
-const LIMITE_PERDA = 10;   // % da carga nominal: igual ou acima REPROVA (critério interno)
-const MESES_PESAGEM = 6;
-const CAB_PESAGEM = ['ID_extintor', 'Peso_balanca_kg', 'ID_bombeiro', 'Data_hora', 'Peso_vazio_kg',
-  'Peso_cheio_kg', 'Carga_nominal_kg', 'Carga_medida_kg', 'Perda_kg', 'Perda_pct', 'Resultado', 'Observacao'];
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#9b1c28">
+<title>Ronda de extintores</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--ink:#17263d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a2b;--card:#1a2840;--ink:#edf2fa;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:#9b1c28;color:#fff;padding:14px 16px}header b{font-size:1.3rem}
+main{max-width:30rem;margin:auto;padding:16px}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:2px solid #7b879c;border-radius:10px;padding:10px;width:100%;margin-bottom:8px}
+button{font-weight:700;cursor:pointer}.main{background:#9b1c28;border-color:#9b1c28;color:#fff}
+.item{text-align:left}.pencil{display:block;height:10px;border-radius:3px;margin:6px 0;width:var(--w);background:var(--c);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%)}
+.q{background:var(--card);border-radius:10px;padding:10px;margin-bottom:8px}.q div{display:flex;gap:6px;margin-top:6px}.q button{margin:0;font-size:.85rem}
+.q button[aria-pressed=true]{background:#17663f;border-color:#17663f;color:#fff}
+.q button.nc[aria-pressed=true]{background:#c6202e;border-color:#c6202e}
+</style></head><body>
+<header><b>Ronda de extintores</b><div id="status" role="status"></div></header>
+<main id="v"></main>
+<style>select{font:inherit;width:100%;padding:10px;margin-bottom:8px;border-radius:10px;background:var(--card);color:var(--ink)}</style>
+<script src="modulos.js"></script>
+<script>
+const $=id=>document.getElementById(id), v=$('v');
+const ITENS={acesso:'Acesso desobstruído',sinalizacao:'Sinalização visível',lacre:'Lacre e pino intactos',manometro:'Manômetro na faixa verde',mangueira:'Mangueira e bico sem danos'};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const set=(k,x)=>localStorage.setItem(k,JSON.stringify(x));
+let cfg=get('cfg',null), alvo=new URLSearchParams(location.search).get('id'), enviando=false, aviso='';
 
-const ehCO2 = tipo => String(tipo).normalize('NFKD').replace(/\s/g, '').toUpperCase() === 'CO2';
-const numero = v => typeof v === 'number' ? v : Number(String(v).trim().replace(',', '.') || NaN);
-const arred = n => Math.round(n * 1000) / 1000;
+// Fila offline no IndexedDB (aguenta fotos)
+const db=new Promise((ok,erro)=>{const r=indexedDB.open('brigada',1);r.onupgradeneeded=()=>r.result.createObjectStore('fila',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>erro(r.error)});
+const fila=async(modo,fn)=>{const d=await db;return new Promise((ok,erro)=>{const t=d.transaction('fila',modo),r=fn(t.objectStore('fila'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>erro(t.error)})};
 
-/** Execute uma vez (menu Brigada). Cria colunas e aba sem apagar dados. */
-function configurarPesagem() {
-  const ss = SpreadsheetApp.getActive();
-  const ext = ss.getSheetByName('Extintores');
-  ['Peso_vazio_kg', 'Peso_cheio_kg', 'Selo_INMETRO'].forEach(nome => {
-    const cab = ext.getRange(1, 1, 1, ext.getLastColumn()).getValues()[0];
-    if (cab.includes(nome)) return;
-    ext.insertColumnAfter(ext.getLastColumn());
-    const col = ext.getLastColumn() + 1;
-    ext.getRange(1, col).setValue(nome).setFontWeight('bold')
-      .setBackground('#9b1c28').setFontColor('#ffffff');
-    ext.getRange(2, col, ext.getMaxRows() - 1).clearDataValidations()
-      .setNumberFormat(nome.startsWith('Peso') ? '0.000' : '@');
-  });
-  if (!ss.getSheetByName('Pesagens')) {
-    const p = ss.insertSheet('Pesagens');
-    p.appendRow(CAB_PESAGEM);
-    p.getRange(1, 1, 1, CAB_PESAGEM.length).setFontWeight('bold')
-      .setBackground('#9b1c28').setFontColor('#ffffff');
-    p.getRange('A1:C1').setBackground('#1f4e79'); // colunas que você digita
-    p.setFrozenRows(1);
-    p.getRange('B2:B').setNumberFormat('0.000');
-    p.getRange('D2:D').setNumberFormat('dd/MM/yyyy HH:mm');
-    p.getRange('E2:I').setNumberFormat('0.000');
-    p.getRange('J2:J').setNumberFormat('0.00');
+async function api(corpo){
+  const r=await fetch(cfg.url,{method:'POST',body:JSON.stringify({chave:cfg.chave,...corpo})});
+  return r.json();
+}
+async function estado(){
+  const n=(await fila('readonly',s=>s.getAll())).length;
+  $('status').textContent=(navigator.onLine?'Conectado':'Sem internet')+'. '+(n?n+' aguardando envio. ':'Nada pendente. ')+aviso;
+}
+async function sincronizar(){
+  if(!cfg){ aviso='Configure o aplicativo.'; await estado(); return false; }
+  if(enviando){ await estado(); return false; }
+  if(!navigator.onLine){ aviso='Sem internet. Inspeções permanecem salvas no aparelho.'; await estado(); return false; }
+  enviando=true; aviso='Sincronizando com o servidor...'; await estado();
+  let sucesso=true, recusa='';
+  try{
+    for(const d of await fila('readonly',s=>s.getAll())){
+      const r=await api({acao:d.modulo?'registrar':'peso' in d?'pesar':'inspecionar',dados:d});
+      if(r && r.ok===true){
+        await fila('readwrite',s=>s.delete(d.id));
+      }else{
+        sucesso=false;
+        recusa='Servidor recusou '+(d.idExtintor||d.modulo)+': '+(r?.erro||'resposta sem confirmação')+'. ';
+      }
+    }
+    {
+      const c=await api({acao:'cadastros'});
+      if(c.ok)set('cad',c);
+      const r=await api({acao:'listar'});
+      if(r && r.ok===true && Array.isArray(r.extintores)){
+        set('ext',r.extintores);
+        aviso='Servidor confirmou a sincronização e a lista foi atualizada.';
+      }else{
+        sucesso=false;
+        aviso='Não foi possível atualizar a lista: '+(r?.erro||'resposta inválida do servidor');
+      }
+    }
+  }catch(e){
+    sucesso=false;
+    aviso='Falha na comunicação: '+(e.message||'erro desconhecido')+'. Inspeções mantidas no aparelho.';
+  }finally{
+    if(recusa) aviso=recusa+aviso;
+    enviando=false;
+    await estado();
+    if($('lista')) lista();
   }
-  listarCO2();
+  return sucesso;
 }
-
-function calcularPesagem(vazio, cheio, balanca) {
-  if (!(vazio > 0 && cheio > vazio && balanca > 0)) return null;
-  const nominal = arred(cheio - vazio), medida = arred(balanca - vazio);
-  const perda = arred(Math.max(0, nominal - medida));
-  const pct = Math.round(perda / nominal * 10000) / 100;
-  // Leitura abaixo da tara ou acima do cheio indica erro de digitação ou de pesagem
-  const suspeito = medida < 0 || balanca > cheio + 0.1;
-  return { nominal, medida, perda, pct,
-    resultado: suspeito ? 'VERIFICAR' : pct >= LIMITE_PERDA ? 'REPROVADO' : 'APROVADO' };
+function config(){
+  v.innerHTML=`<p>Configure este aparelho uma única vez.</p>
+  <label>URL do app da web<input id="u" value="${esc(cfg?.url)}"></label>
+  <label>Chave do app<input id="c" type="password" value="${esc(cfg?.chave)}"></label>
+  <label>Seu ID de bombeiro<input id="b" placeholder="BC-001" value="${esc(cfg?.bombeiro)}"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar configuração</button>`;
+  $('s').onclick=()=>{
+    const url=$('u').value.trim(),chave=$('c').value.trim(),bombeiro=$('b').value.trim().toUpperCase();
+    if(!url.startsWith('https://script.google.com/')||!chave||!bombeiro)return $('m').textContent='Preencha os três campos com a URL do Apps Script.';
+    cfg={url,chave,bombeiro};set('cfg',cfg);abrir();
+  };
 }
-
-/** Calcula sozinho quando se digita na aba Pesagens (também no app Planilhas). */
-function onEdit(e) {
-  const aba = e.range.getSheet();
-  if (aba.getName() !== 'Pesagens' || e.range.getColumn() > 3) return;
-  const extintores = ler('Extintores');
-  for (let n = Math.max(2, e.range.getRow()); n <= e.range.getLastRow(); n++) {
-    const [id, peso, , data] = aba.getRange(n, 1, 1, 4).getValues()[0];
-    const saida = aba.getRange(n, 4, 1, 8);
-    if (!id || peso === '') { saida.clearContent().setBackground(null); continue; }
-    const x = extintores.find(i => String(i.ID).toUpperCase() === String(id).trim().toUpperCase());
-    const r = x && ehCO2(x.Tipo) &&
-      calcularPesagem(numero(x.Peso_vazio_kg), numero(x.Peso_cheio_kg), numero(peso));
-    if (!r) {
-      saida.setValues([['', '', '', '', '', '', '', !x ? 'ID NÃO CADASTRADO' :
-        !ehCO2(x.Tipo) ? 'NÃO É CO2' : 'CONFERIR PESOS']]);
-      continue;
-    }
-    saida.setValues([[data || new Date(), numero(x.Peso_vazio_kg), numero(x.Peso_cheio_kg),
-      r.nominal, r.medida, r.perda, r.pct, r.resultado]]);
-    aba.getRange(n, 11).setBackground(
-      { APROVADO: '#bfe8cc', REPROVADO: '#f4b6b6', VERIFICAR: '#ffe59a' }[r.resultado]);
+function lista(){
+  const ext=get('ext',[]);
+  v.innerHTML='<div id="lista"></div><button class="main" id="qr">Ler QR Code pela câmera</button><button id="a">Atualizar e enviar</button><button id="g">Configurações</button><button id="mn">Menu</button>';
+  $('mn').onclick=menu;
+  $('lista').innerHTML=ext.map((e,i)=>{
+    const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
+    const [c,t]=isNaN(n)?['#7b879c','Sem data de validade']:n<0?['#c6202e','Vencido']:n<=30?['#e8a300','Vence em '+n+' dias']:['#17804a','Em dia'];
+    return `<button class="item" data-i="${i}">${esc(e.ID)}, ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${t}</button>`;
+  }).join('')||'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>';
+  v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
+  $('a').onclick=sincronizar;$('g').onclick=config;$('qr').onclick=lerQr;
+}
+async function lerQr(){
+  if(!navigator.mediaDevices?.getUserMedia){
+    aviso='Este navegador não permite acesso à câmera. Abra pelo Chrome usando HTTPS.';
+    await estado();return;
+  }
+  if(!('BarcodeDetector' in window)){
+    aviso='Leitor QR nativo não disponível neste navegador. Atualize o Chrome ou use a busca manual do equipamento.';
+    await estado();return;
+  }
+  let stream=null, timer=null, fim=false;
+  const parar=()=>{fim=true;clearInterval(timer);stream?.getTracks().forEach(t=>t.stop())};
+  v.innerHTML=`<h2>Ler QR Code do extintor</h2><video id="qrvideo" playsinline autoplay style="width:100%;border-radius:12px;background:#111"></video><p id="qrm" role="status">Aponte a câmera para o QR Code.</p><button id="qrcancel">Cancelar</button>`;
+  $('qrcancel').onclick=()=>{parar();lista()};
+  try{
+    const detector=new BarcodeDetector({formats:['qr_code']});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(fim){parar();return}
+    const video=$('qrvideo');video.srcObject=stream;await video.play();
+    timer=setInterval(async()=>{
+      try{
+        const codes=await detector.detect(video);
+        if(fim||!codes.length)return;
+        const raw=(codes[0].rawValue||'').trim();
+        let id=raw;
+        try{
+          const u=new URL(raw);
+          id=u.searchParams.get('id')||u.pathname.split('/').filter(Boolean).pop()||raw;
+        }catch(e){}
+        const equipamentos=get('ext',[]);
+        const equipamento=equipamentos.find(x=>String(x.ID).toUpperCase()===String(id).toUpperCase());
+        if(equipamento){
+          parar();inspecao(equipamento);
+        }else{
+          $('qrm').textContent='QR lido ('+id+'), mas esse ID não está na lista. Atualize os equipamentos.';
+        }
+      }catch(e){$('qrm').textContent='Erro ao ler QR: '+e.message}
+    },400);
+  }catch(e){
+    if(fim)return;
+    parar();
+    aviso='Não foi possível abrir a câmera: '+e.message;
+    await estado();lista();
   }
 }
-
-function programacaoCO2() {
-  const ss = SpreadsheetApp.getActive();
-  const pesagens = ss.getSheetByName('Pesagens')
-    ? ler('Pesagens').filter(p => p.Data_hora instanceof Date) : [];
-  const hoje = new Date();
-  return ler('Extintores').filter(x => x.Ativo === 'Sim' && ehCO2(x.Tipo)).map(x => {
-    const ultima = pesagens.filter(p => String(p.ID_extintor).trim().toUpperCase() === String(x.ID).toUpperCase())
-      .sort((a, b) => b.Data_hora - a.Data_hora)[0];
-    let proxima = '';
-    if (ultima) {
-      proxima = new Date(ultima.Data_hora);
-      proxima.setMonth(proxima.getMonth() + MESES_PESAGEM);
-    }
-    const situacao = [];
-    if (!calcularPesagem(numero(x.Peso_vazio_kg), numero(x.Peso_cheio_kg), 1)) situacao.push('Falta peso timbrado');
-    if (ultima && ultima.Resultado !== 'APROVADO') situacao.push(ultima.Resultado);
-    if (x.Validade_recarga instanceof Date && x.Validade_recarga < hoje) situacao.push('Validade vencida');
-    const th = Number(x.Ano_proximo_teste_hidrostatico);
-    if (th && th <= hoje.getFullYear()) situacao.push('Teste hidrostático em ' + th);
-    if (!ultima || proxima <= hoje) situacao.push('Pesar agora');
-    return [x.ID, x.Setor, x.Local_exato, x.Capacidade, x.Validade_recarga, th || '',
-      ultima ? ultima.Data_hora : '', ultima ? ultima.Resultado : '', proxima,
-      situacao.join('; ') || 'Em dia'];
-  });
+async function comprimir(arquivo){
+  const img=await createImageBitmap(arquivo),f=Math.min(1,1280/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=img.width*f;c.height=img.height*f;
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.7).split(',')[1];
 }
-
-function listarCO2() {
-  const ss = SpreadsheetApp.getActive();
-  const aba = ss.getSheetByName('CO2_Programacao') || ss.insertSheet('CO2_Programacao');
-  const linhas = [['ID', 'Setor', 'Local', 'Capacidade', 'Validade_recarga', 'Ano_TH',
-    'Ultima_pesagem', 'Resultado', 'Proxima_pesagem', 'Situacao'], ...programacaoCO2()];
-  aba.clear();
-  aba.getRange(1, 1, linhas.length, 10).setValues(linhas);
-  aba.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#9b1c28').setFontColor('#ffffff');
-  ['E:E', 'G:G', 'I:I'].forEach(c => aba.getRange(c).setNumberFormat('dd/MM/yyyy'));
-  aba.setFrozenRows(1);
-  aba.autoResizeColumns(1, 10);
+function pesagem(e){
+  const num=x=>Number(String(x??'').trim().replace(',','.')||NaN), kg=n=>n.toFixed(3).replace('.',',')+' kg';
+  const vazio=num(e.Peso_vazio_kg), cheio=num(e.Peso_cheio_kg);
+  if(!(vazio>0&&cheio>vazio)){aviso=e.ID+': cadastre peso vazio e cheio na planilha e atualize.';estado();return}
+  v.innerHTML=`<h2>Pesagem ${esc(e.ID)}</h2><p>Vazio ${kg(vazio)}. Cheio ${kg(cheio)}. Carga ${kg(cheio-vazio)}.</p>
+  <label>Peso da balança (kg)<input id="p" inputmode="decimal" autocomplete="off"></label>
+  <p id="res" role="status" style="font-size:1.2rem;font-weight:700"></p><button class="main" id="s" disabled>Salvar pesagem</button><button id="x">Voltar</button>`;
+  $('p').oninput=()=>{
+    const peso=num($('p').value), nominal=cheio-vazio, medida=peso-vazio;
+    $('s').disabled=!(peso>0);
+    if(!(peso>0))return $('res').textContent='';
+    const pct=Math.round(Math.max(0,nominal-medida)/nominal*10000)/100;
+    const [t,c]=medida<0||peso>cheio+0.1?['VERIFICAR o peso digitado','#b07d00']:pct>=10?['REPROVADO: retirar de uso','#c6202e']:['APROVADO','#17804a'];
+    $('res').textContent=`${t}. CO2 medido ${kg(medida)}, perda ${String(pct).replace('.',',')}%.`;$('res').style.color=c;
+  };
+  $('x').onclick=lista;
+  $('s').onclick=async()=>{
+    $('s').disabled=true;
+    const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,peso:num($('p').value)};
+    try{await fila('readwrite',s=>s.put(d))}catch(x){$('s').disabled=false;$('res').textContent='Não foi possível salvar no aparelho.';return}
+    $('p').disabled=true;
+    const tela=$('res'), texto=tela.textContent;
+    tela.textContent=texto+' Salvo no aparelho.';
+    await sincronizar();
+    const pendente=await fila('readonly',s=>s.get(d.id));
+    tela.textContent=texto+(pendente?' Aguardando envio.':' Enviado para a planilha.');
+  };
 }
-
-/** Pesagem enviada pelo celular. d = {id, dataHora, idExtintor, idBombeiro, peso} */
-function salvarPesagem(d) {
-  const trava = LockService.getScriptLock();
-  trava.waitLock(30000);
-  try {
-    if (!/^[\w-]{6,50}$/.test(d.id)) throw new Error('ID do registro inválido');
-    const aba = SpreadsheetApp.getActive().getSheetByName('Pesagens');
-    let cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
-    if (!cab.includes('ID_registro')) {
-      aba.getRange(1, cab.length + 1).setValue('ID_registro');
-      cab = [...cab, 'ID_registro'];
-    }
-    // Reenvio não duplica
-    if (ler('Pesagens').some(p => p.ID_registro === d.id)) return { ok: true, repetida: true };
-    const x = ler('Extintores').find(i => i.ID === d.idExtintor);
-    if (!x || !ehCO2(x.Tipo)) throw new Error('Extintor de CO2 não cadastrado');
-    if (!ler('Bombeiros').some(b => b.ID === d.idBombeiro && b.Ativo === 'Sim')) {
-      throw new Error('Bombeiro não cadastrado ou inativo');
-    }
-    const vazio = numero(x.Peso_vazio_kg), cheio = numero(x.Peso_cheio_kg), peso = numero(d.peso);
-    const r = calcularPesagem(vazio, cheio, peso);
-    if (!r) throw new Error('Confira o peso vazio, o peso cheio e o peso da balança');
-    const quando = new Date(d.dataHora);
-    const reg = { ID_extintor: x.ID, Peso_balanca_kg: peso, ID_bombeiro: d.idBombeiro,
-      Data_hora: isNaN(quando) ? new Date() : quando, Peso_vazio_kg: vazio, Peso_cheio_kg: cheio,
-      Carga_nominal_kg: r.nominal, Carga_medida_kg: r.medida, Perda_kg: r.perda,
-      Perda_pct: r.pct, Resultado: r.resultado, ID_registro: d.id };
-    aba.appendRow(cab.map(c => c in reg ? reg[c] : ''));
-    return { ok: true };
-  } finally {
-    trava.releaseLock();
+function inspecao(e){
+  const r={};
+  v.innerHTML=`<h2>${esc(e.ID)}: ${esc(e.Local_exato)}</h2><p>${esc(e.Tipo)} ${esc(e.Capacidade)}</p>`+
+  Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
+  `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
+  v.querySelectorAll('[data-k] button').forEach(b=>b.onclick=()=>{const g=b.parentNode;r[g.dataset.k]=b.textContent;[...g.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  if(String(e.Tipo).normalize('NFKD').replace(/\s/g,'').toUpperCase()==='CO2'){
+    const b=document.createElement('button');b.textContent='Pesar este CO2';b.onclick=()=>pesagem(e);
+    v.querySelector('h2').after(b);
   }
+  $('x').onclick=lista;
+  $('s').onclick=async()=>{
+    const arq=$('f').files[0];
+    if(Object.keys(ITENS).some(k=>!r[k]))return $('m').textContent='Responda todos os itens.';
+    if(Object.values(r).includes('Não conforme')&&!arq)return $('m').textContent='Tire uma foto da não conformidade.';
+    $('s').disabled=true;
+    try{
+      const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,...r,observacao:$('o').value,foto:arq?await comprimir(arq):''};
+      await fila('readwrite',s=>s.put(d));
+    }catch(x){$('s').disabled=false;$('m').textContent='Não foi possível salvar no aparelho: '+(x.message||'erro desconhecido');return}
+    const m=$('m');
+    m.textContent='Inspeção salva no aparelho. Enviando...';
+    await sincronizar();
+    const pendente=await fila('readonly',s=>s.get(d.id));
+    m.textContent=pendente?'Inspeção salva no aparelho e aguardando envio. Não precisa salvar de novo.':'Inspeção recebida e confirmada pelo servidor.';
+    setTimeout(()=>{if(m.isConnected)lista()},2500);
+  };
 }
+async function abrir(){
+  if(!cfg)return config();
+  menu();await sincronizar();
+  if(!alvo)return;
+  const e=get('ext',[]).find(x=>x.ID===alvo);
+  if(e){alvo=null;inspecao(e)}
+  else if((get('cad',{}).mangueiras||[]).some(m=>m[0]===alvo)){formulario('mangueira',alvo);alvo=null}
+}
+addEventListener('online',sincronizar);addEventListener('offline',estado);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+estado();abrir();
+</script></body></html>
