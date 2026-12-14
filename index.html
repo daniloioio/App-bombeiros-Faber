@@ -43,19 +43,18 @@ async function sincronizar(){
   if(enviando){ await estado(); return false; }
   if(!navigator.onLine){ aviso='Sem internet. Inspeções permanecem salvas no aparelho.'; await estado(); return false; }
   enviando=true; aviso='Sincronizando com o servidor...'; await estado();
-  let sucesso=true;
+  let sucesso=true, recusa='';
   try{
     for(const d of await fila('readonly',s=>s.getAll())){
-      const r=await api({acao:'inspecionar',dados:d});
+      const r=await api({acao:'peso' in d?'pesar':'inspecionar',dados:d});
       if(r && r.ok===true){
         await fila('readwrite',s=>s.delete(d.id));
       }else{
         sucesso=false;
-        aviso='Servidor recusou '+d.idExtintor+': '+(r?.erro||'resposta sem confirmação');
-        break;
+        recusa='Servidor recusou '+d.idExtintor+': '+(r?.erro||'resposta sem confirmação')+'. ';
       }
     }
-    if(sucesso){
+    {
       const r=await api({acao:'listar'});
       if(r && r.ok===true && Array.isArray(r.extintores)){
         set('ext',r.extintores);
@@ -69,6 +68,7 @@ async function sincronizar(){
     sucesso=false;
     aviso='Falha na comunicação: '+(e.message||'erro desconhecido')+'. Inspeções mantidas no aparelho.';
   }finally{
+    if(recusa) aviso=recusa+aviso;
     enviando=false;
     await estado();
     if($('lista')) lista();
@@ -107,17 +107,19 @@ async function lerQr(){
     aviso='Leitor QR nativo não disponível neste navegador. Atualize o Chrome ou use a busca manual do equipamento.';
     await estado();return;
   }
-  let stream=null, timer=null;
+  let stream=null, timer=null, fim=false;
+  const parar=()=>{fim=true;clearInterval(timer);stream?.getTracks().forEach(t=>t.stop())};
   v.innerHTML=`<h2>Ler QR Code do extintor</h2><video id="qrvideo" playsinline autoplay style="width:100%;border-radius:12px;background:#111"></video><p id="qrm" role="status">Aponte a câmera para o QR Code.</p><button id="qrcancel">Cancelar</button>`;
+  $('qrcancel').onclick=()=>{parar();lista()};
   try{
     const detector=new BarcodeDetector({formats:['qr_code']});
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(fim){parar();return}
     const video=$('qrvideo');video.srcObject=stream;await video.play();
-    $('qrcancel').onclick=()=>{clearInterval(timer);stream.getTracks().forEach(t=>t.stop());lista()};
     timer=setInterval(async()=>{
       try{
         const codes=await detector.detect(video);
-        if(!codes.length)return;
+        if(fim||!codes.length)return;
         const raw=(codes[0].rawValue||'').trim();
         let id=raw;
         try{
@@ -127,14 +129,15 @@ async function lerQr(){
         const equipamentos=get('ext',[]);
         const equipamento=equipamentos.find(x=>String(x.ID).toUpperCase()===String(id).toUpperCase());
         if(equipamento){
-          clearInterval(timer);stream.getTracks().forEach(t=>t.stop());inspecao(equipamento);
+          parar();inspecao(equipamento);
         }else{
           $('qrm').textContent='QR lido ('+id+'), mas esse ID não está na lista. Atualize os equipamentos.';
         }
       }catch(e){$('qrm').textContent='Erro ao ler QR: '+e.message}
     },400);
   }catch(e){
-    if(stream)stream.getTracks().forEach(t=>t.stop());
+    if(fim)return;
+    parar();
     aviso='Não foi possível abrir a câmera: '+e.message;
     await estado();lista();
   }
@@ -145,6 +148,34 @@ async function comprimir(arquivo){
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',.7).split(',')[1];
 }
+function pesagem(e){
+  const num=x=>Number(String(x??'').trim().replace(',','.')||NaN), kg=n=>n.toFixed(3).replace('.',',')+' kg';
+  const vazio=num(e.Peso_vazio_kg), cheio=num(e.Peso_cheio_kg);
+  if(!(vazio>0&&cheio>vazio)){aviso=e.ID+': cadastre peso vazio e cheio na planilha e atualize.';estado();return}
+  v.innerHTML=`<h2>Pesagem ${esc(e.ID)}</h2><p>Vazio ${kg(vazio)}. Cheio ${kg(cheio)}. Carga ${kg(cheio-vazio)}.</p>
+  <label>Peso da balança (kg)<input id="p" inputmode="decimal" autocomplete="off"></label>
+  <p id="res" role="status" style="font-size:1.2rem;font-weight:700"></p><button class="main" id="s" disabled>Salvar pesagem</button><button id="x">Voltar</button>`;
+  $('p').oninput=()=>{
+    const peso=num($('p').value), nominal=cheio-vazio, medida=peso-vazio;
+    $('s').disabled=!(peso>0);
+    if(!(peso>0))return $('res').textContent='';
+    const pct=Math.round(Math.max(0,nominal-medida)/nominal*10000)/100;
+    const [t,c]=medida<0||peso>cheio+0.1?['VERIFICAR o peso digitado','#b07d00']:pct>=10?['REPROVADO: retirar de uso','#c6202e']:['APROVADO','#17804a'];
+    $('res').textContent=`${t}. CO2 medido ${kg(medida)}, perda ${String(pct).replace('.',',')}%.`;$('res').style.color=c;
+  };
+  $('x').onclick=lista;
+  $('s').onclick=async()=>{
+    $('s').disabled=true;
+    const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,peso:num($('p').value)};
+    try{await fila('readwrite',s=>s.put(d))}catch(x){$('s').disabled=false;$('res').textContent='Não foi possível salvar no aparelho.';return}
+    $('p').disabled=true;
+    const tela=$('res'), texto=tela.textContent;
+    tela.textContent=texto+' Salvo no aparelho.';
+    await sincronizar();
+    const pendente=await fila('readonly',s=>s.get(d.id));
+    tela.textContent=texto+(pendente?' Aguardando envio.':' Enviado para a planilha.');
+  };
+}
 function inspecao(e){
   const r={};
   v.innerHTML=`<h2>${esc(e.ID)}: ${esc(e.Local_exato)}</h2><p>${esc(e.Tipo)} ${esc(e.Capacidade)}</p>`+
@@ -152,6 +183,10 @@ function inspecao(e){
   `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
   v.querySelectorAll('[data-k] button').forEach(b=>b.onclick=()=>{const g=b.parentNode;r[g.dataset.k]=b.textContent;[...g.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  if(String(e.Tipo).normalize('NFKD').replace(/\s/g,'').toUpperCase()==='CO2'){
+    const b=document.createElement('button');b.textContent='Pesar este CO2';b.onclick=()=>pesagem(e);
+    v.querySelector('h2').after(b);
+  }
   $('x').onclick=lista;
   $('s').onclick=async()=>{
     const arq=$('f').files[0];
@@ -161,16 +196,13 @@ function inspecao(e){
     try{
       const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,...r,observacao:$('o').value,foto:arq?await comprimir(arq):''};
       await fila('readwrite',s=>s.put(d));
-      $('m').textContent='Inspeção guardada no aparelho. Enviando ao servidor...';
-      const enviado=await sincronizar();
-      if(enviado){
-        $('m').textContent='Inspeção recebida e confirmada pelo servidor.';
-        setTimeout(lista,1200);
-      }else{
-        $('m').textContent='Inspeção guardada no aparelho, mas o envio NÃO foi confirmado. Verifique a mensagem no topo e tente Atualizar e enviar.';
-        $('s').disabled=false;
-      }
-    }catch(x){$('s').disabled=false;$('m').textContent='Não foi possível salvar no aparelho: '+(x.message||'erro desconhecido')}
+    }catch(x){$('s').disabled=false;$('m').textContent='Não foi possível salvar no aparelho: '+(x.message||'erro desconhecido');return}
+    const m=$('m');
+    m.textContent='Inspeção salva no aparelho. Enviando...';
+    await sincronizar();
+    const pendente=await fila('readonly',s=>s.get(d.id));
+    m.textContent=pendente?'Inspeção salva no aparelho e aguardando envio. Não precisa salvar de novo.':'Inspeção recebida e confirmada pelo servidor.';
+    setTimeout(()=>{if(m.isConnected)lista()},2500);
   };
 }
 async function abrir(){
