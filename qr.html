@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiquetas QR dos extintores</title>
+<style>
+body{margin:0;padding:16px;font:16px system-ui,sans-serif;background:#fff;color:#17263d}
+input,textarea,button{font:inherit;width:100%;max-width:32rem;box-sizing:border-box;padding:8px;margin:4px 0 12px;display:block}
+#folha{display:flex;flex-wrap:wrap;gap:4mm}
+.et{width:50mm;border:1px dashed #555;padding:4mm;text-align:center;break-inside:avoid}
+.et b{display:block;margin-bottom:2mm}.et img,.et canvas{width:40mm!important;height:40mm!important}
+@media print{#painel{display:none}body{padding:0}}
+</style></head><body>
+<div id="painel">
+<label>Endereço do app<input id="base" placeholder="https://usuario.github.io/brigada/"></label>
+<label>IDs dos extintores (um por linha)<textarea id="ids" rows="8"></textarea></label>
+<button id="g">Gerar etiquetas</button><button id="p">Imprimir</button><p id="m" role="alert"></p>
+</div>
+<div id="folha"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+if(location.protocol==='https:')$('base').value=new URL('./',location.href).href;
+try{$('ids').value=(JSON.parse(localStorage.getItem('ext'))||[]).map(e=>e.ID).join('\n')}catch(e){}
+$('g').onclick=()=>{
+  const base=$('base').value.trim(), ids=[...new Set($('ids').value.split('\n').map(s=>s.trim().toUpperCase()).filter(Boolean))];
+  $('folha').textContent='';
+  if(!base.startsWith('https://')||!ids.length)return $('m').textContent='Informe o endereço do app (https) e ao menos um ID.';
+  if(typeof QRCode==='undefined')return $('m').textContent='Sem internet: o gerador de QR não carregou.';
+  $('m').textContent=ids.length+' etiquetas geradas. Teste uma antes de imprimir todas.';
+  for(const id of ids){
+    const et=document.createElement('div'),t=document.createElement('b'),q=document.createElement('div'),url=new URL(base);
+    url.searchParams.set('id',id);et.className='et';t.textContent=id;et.append(t,q);$('folha').append(et);
+    new QRCode(q,{text:url.href,width:400,height:400,correctLevel:QRCode.CorrectLevel.Q});
+  }
+};
+$('p').onclick=()=>print();
+</script></body></html>
