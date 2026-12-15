@@ -17,12 +17,17 @@ const TELAS = {
 function menu() {
   v.innerHTML = '<button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
+    '<button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
     '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>';
   v.querySelectorAll('[data-m]').forEach(b =>
     b.onclick = () => {
       const k = b.dataset.m;
       if (k === 'ext') lista();
+      else if (k === 'ler') escanear().then(t => {
+        if (!t) return;
+        const r = resolverCodigo(t);
+        if (r) abrirResolvido(r); else { aviso = 'Código não encontrado: ' + t; estado(); }
+      });
       else if (k === 'cad') telaCadastros();
       else if (k === 'qr') location.href = 'qr.html';
       else formulario(k);
@@ -72,16 +77,16 @@ function formulario(modulo, escolhido) {
 
 const OPC_TIPO = ['Água', 'PQS BC', 'PQS ABC', 'CO2', 'Espuma', 'Classe K'];
 const CAD = {
-  extintor: ['Extintor', true, [['Numero_cilindro', 'Nº do cilindro', 't?'], ['Setor', 'Setor', 't'],
+  extintor: ['Extintor', true, [['ID_proprio', 'Prefixo (ABT) ou número próprio (ABT-12) - opcional', 't?'], ['Numero_cilindro', 'Nº do cilindro', 't?'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'], ['Setor', 'Setor', 't'],
     ['Local_exato', 'Local exato', 't'], ['Tipo', 'Tipo', OPC_TIPO], ['Capacidade', 'Capacidade (ex.: 6 kg)', 't'],
     ['Validade_recarga', 'Validade da recarga', 'd'],
     ['Ano_proximo_teste_hidrostatico', 'Ano do próximo teste hidrostático', 'n'],
     ['Peso_vazio_kg', 'Peso vazio timbrado (kg, só CO2)', 'n?'],
     ['Peso_cheio_kg', 'Peso cheio timbrado (kg, só CO2)', 'n?']]],
-  mangueira: ['Mangueira', true, [['Setor', 'Setor', 't'], ['Abrigo', 'Abrigo', 't'],
+  mangueira: ['Mangueira', true, [['ID_proprio', 'Prefixo (ABT) ou número próprio (ABT-12) - opcional', 't?'], ['Setor', 'Setor', 't'], ['Abrigo', 'Abrigo', 't'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'],
     ['Tipo', 'Tipo', ['1', '2', '3', '4', '5']], ['Diametro_pol', 'Diâmetro (pol)', ['1 1/2', '2 1/2']],
     ['Comprimento_m', 'Comprimento (m)', 'n'], ['Proximo_teste', 'Próximo teste hidrostático', 'd']]],
-  viatura: ['Viatura', true, [['Placa', 'Placa', 't'], ['Modelo', 'Modelo', 't'],
+  viatura: ['Viatura', true, [['ID_proprio', 'Prefixo (ABT) ou número próprio (ABT-12) - opcional', 't?'], ['Placa', 'Placa', 't'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'], ['Modelo', 'Modelo', 't'],
     ['Km_atual', 'Km atual', 'n'], ['Proxima_revisao', 'Próxima revisão', 'd?']]],
   item: ['Item de estoque', false, [['Item', 'Item', 't'], ['Unidade', 'Unidade (un, cx...)', 't'],
     ['Estoque_minimo', 'Estoque mínimo', 'n']]],
@@ -90,8 +95,9 @@ const CAD = {
 
 function telaCadastros() {
   v.innerHTML = '<h2>Cadastros</h2>' + Object.entries(CAD).map(([k, c]) =>
-    `<button class="main" data-c="${k}">Novo: ${c[0]}</button>`).join('') + '<button id="x">Menu</button>';
-  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => formCadastro(b.dataset.c));
+    `<button class="main" data-c="${k}">Novo: ${c[0]}</button>`).join('') +
+    '<button data-c="vincular">Vincular etiqueta/QR existente</button><button id="x">Menu</button>';
+  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => b.dataset.c === 'vincular' ? telaVincular() : formCadastro(b.dataset.c));
   $('x').onclick = menu;
 }
 
@@ -106,6 +112,7 @@ function formCadastro(ent) {
     return `<label>${rotulo}${opc}${ctl}</label>`;
   }).join('') + '<p id="m" role="alert"></p><button class="main" id="s">Cadastrar</button><button id="x">Voltar</button>';
   $('x').onclick = telaCadastros;
+  botaoCamera('Codigo_etiqueta');
   $('s').onclick = async () => {
     const m = $('m'), dados = {};
     for (const [nome, rotulo, tipo] of campos) {
@@ -132,3 +139,91 @@ function formCadastro(ent) {
     }
   };
 }
+
+/** Câmera em tela cheia, sem apagar o formulário. Devolve o texto lido ou null. */
+function escanear() {
+  return new Promise(async resolver => {
+    if (!navigator.mediaDevices?.getUserMedia || !('BarcodeDetector' in window)) {
+      alert('Este navegador não lê QR pela câmera. Digite o código.');
+      return resolver(null);
+    }
+    const tela = document.createElement('div');
+    tela.style.cssText = 'position:fixed;inset:0;background:#000;z-index:9;padding:12px';
+    tela.innerHTML = '<video playsinline autoplay style="width:100%;border-radius:12px"></video><p style="color:#fff">Aponte para o QR Code.</p><button id="cancela">Cancelar</button>';
+    document.body.append(tela);
+    let fim = false, stream = null, timer = null;
+    const sair = valor => { fim = true; clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); tela.remove(); resolver(valor); };
+    tela.querySelector('#cancela').onclick = () => sair(null);
+    try {
+      const det = new BarcodeDetector({ formats: ['qr_code'] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (fim) return sair(null);
+      const video = tela.querySelector('video');
+      video.srcObject = stream;
+      await video.play();
+      timer = setInterval(async () => {
+        const c = await det.detect(video).catch(() => []);
+        if (!fim && c.length) sair((c[0].rawValue || '').trim());
+      }, 400);
+    } catch (e) { alert('Não foi possível abrir a câmera: ' + e.message); sair(null); }
+  });
+}
+
+function botaoCamera(idCampo) {
+  const campo = $(idCampo);
+  if (!campo) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = 'Ler com a câmera';
+  b.onclick = async () => { const t = await escanear(); if (t) campo.value = t; };
+  campo.after(b);
+}
+
+function telaVincular() {
+  const cad = get('cad', {}), ext = get('ext', []);
+  const lista = {
+    extintor: ext.map(e => [e.ID, e.ID + ', ' + e.Setor]),
+    mangueira: cad.mangueiras || [], viatura: cad.viaturas || []
+  };
+  v.innerHTML = `<h2>Vincular etiqueta existente</h2>
+  <p>Use quando o equipamento já tem QR ou número de fábrica e você quer manter essa etiqueta.</p>
+  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option></select></label>
+  <label>Equipamento<select id="eq"></select></label>
+  <label>Código da etiqueta<input id="cd" autocomplete="off"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Vincular</button><button id="x">Voltar</button>`;
+  const preencher = () => $('eq').innerHTML = '<option value="">Escolha</option>' +
+    lista[$('tp').value].map(([id, t]) => `<option value="${esc(id)}">${esc(t)}</option>`).join('');
+  $('tp').onchange = preencher;
+  preencher();
+  botaoCamera('cd');
+  $('x').onclick = telaCadastros;
+  $('s').onclick = async () => {
+    const m = $('m'), codigo = $('cd').value.trim(), id = $('eq').value;
+    if (!id || !codigo) return m.textContent = 'Escolha o equipamento e informe o código.';
+    if (!navigator.onLine) return m.textContent = 'Precisa de internet.';
+    $('s').disabled = true;
+    try {
+      const r = await api({ acao: 'vincular', dados: { entidade: $('tp').value, id, codigo,
+        idBombeiro: cfg.bombeiro } });
+      if (!r.ok) throw new Error(r.erro);
+      m.textContent = 'Vinculado: ' + codigo + ' → ' + id + '. Toque em Atualizar e enviar.';
+      await sincronizar();
+    } catch (e) { m.textContent = 'Não vinculado: ' + e.message; }
+    $('s').disabled = false;
+  };
+}
+
+/** Descobre qual equipamento um código (ID, URL ?id= ou etiqueta existente) representa. */
+function resolverCodigo(raw) {
+  let c = String(raw).trim();
+  try { const u = new URL(c); c = u.searchParams.get('id') || c; } catch (e) {}
+  const alvo = c.toUpperCase(), cad = get('cad', {});
+  const achado = (cad.codigos || []).find(x => String(x[0]).toUpperCase() === alvo || String(x[0]).toUpperCase() === String(raw).trim().toUpperCase());
+  const id = achado ? achado[1] : alvo;
+  const e = get('ext', []).find(x => String(x.ID).toUpperCase() === id);
+  if (e) return { tipo: 'ext', ext: e };
+  if ((cad.mangueiras || []).some(m => m[0] === id)) return { tipo: 'mangueira', id };
+  if ((cad.viaturas || []).some(m => m[0] === id)) return { tipo: 'viatura', id };
+  return null;
+}
+function abrirResolvido(r) { r.tipo === 'ext' ? inspecao(r.ext) : formulario(r.tipo, r.id); }
