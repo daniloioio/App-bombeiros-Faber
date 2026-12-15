@@ -1,6 +1,6 @@
-const CACHE = 'brigada-v2';
+const CACHE = 'brigada-v3';
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'modulos.js'])));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'modulos.js', 'manifest.json', 'icone-192.png'])));
   self.skipWaiting();
 });
 // Tenta a rede primeiro; sem sinal, usa a cópia salva (inclusive com ?id=)
@@ -15,3 +15,4 @@ self.addEventListener('fetch', e => {
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
+
