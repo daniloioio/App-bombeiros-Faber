@@ -11,6 +11,7 @@ input,textarea,button{font:inherit;width:100%;max-width:32rem;box-sizing:border-
 @media print{#painel{display:none}body{padding:0}}
 </style></head><body>
 <div id="painel">
+<p><a href="./">Voltar ao app</a></p>
 <label>Endereço do app<input id="base" placeholder="https://usuario.github.io/brigada/"></label>
 <label>IDs dos extintores (um por linha)<textarea id="ids" rows="8"></textarea></label>
 <button id="g">Gerar etiquetas</button><button id="p">Imprimir</button><p id="m" role="alert"></p>
@@ -20,7 +21,12 @@ input,textarea,button{font:inherit;width:100%;max-width:32rem;box-sizing:border-
 <script>
 const $=id=>document.getElementById(id);
 if(location.protocol==='https:')$('base').value=new URL('./',location.href).href;
-try{$('ids').value=(JSON.parse(localStorage.getItem('ext'))||[]).map(e=>e.ID).join('\n')}catch(e){}
+try{
+  const pedido=new URLSearchParams(location.search).get('ids');
+  const lista=x=>{try{return JSON.parse(localStorage.getItem(x))}catch(e){return null}};
+  const cad=lista('cad')||{};
+  $('ids').value=pedido?pedido.split(',').join('\n'):[...(lista('ext')||[]).map(e=>e.ID),...(cad.mangueiras||[]).map(m=>m[0]),...(cad.viaturas||[]).map(m=>m[0])].join('\n');
+}catch(e){}
 $('g').onclick=()=>{
   const base=$('base').value.trim(), ids=[...new Set($('ids').value.split('\n').map(s=>s.trim().toUpperCase()).filter(Boolean))];
   $('folha').textContent='';
