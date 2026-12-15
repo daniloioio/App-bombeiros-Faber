@@ -220,6 +220,7 @@ async function abrir(){
   const e=get('ext',[]).find(x=>x.ID===alvo);
   if(e){alvo=null;inspecao(e)}
   else if((get('cad',{}).mangueiras||[]).some(m=>m[0]===alvo)){formulario('mangueira',alvo);alvo=null}
+  else if((get('cad',{}).viaturas||[]).some(m=>m[0]===alvo)){formulario('viatura',alvo);alvo=null}
 }
 addEventListener('online',sincronizar);addEventListener('offline',estado);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
