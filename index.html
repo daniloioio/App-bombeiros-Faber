@@ -61,6 +61,7 @@ async function sincronizar(){
     {
       const c=await api({acao:'cadastros'});
       if(c.ok)set('cad',c);
+      else recusa+='Listas não carregadas: '+c.erro+'. ';
       const r=await api({acao:'listar'});
       if(r && r.ok===true && Array.isArray(r.extintores)){
         set('ext',r.extintores);
