@@ -17,7 +17,7 @@ const TELAS = {
 function menu() {
   v.innerHTML = '<button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
+    '<button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
     '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>';
   v.querySelectorAll('[data-m]').forEach(b =>
     b.onclick = () => {
@@ -29,6 +29,7 @@ function menu() {
         if (r) abrirResolvido(r); else { aviso = 'Código não encontrado: ' + t; estado(); }
       });
       else if (k === 'cad') telaCadastros();
+      else if (k === 'mnt') telaManutencao();
       else if (k === 'qr') location.href = 'qr.html';
       else formulario(k);
     });
@@ -227,3 +228,88 @@ function resolverCodigo(raw) {
   return null;
 }
 function abrirResolvido(r) { r.tipo === 'ext' ? inspecao(r.ext) : formulario(r.tipo, r.id); }
+
+const MOTIVOS_MNT = ['Vencimento da recarga', 'Teste hidrostático', 'Defeito', 'Mau funcionamento',
+  'Reprovado na pesagem', 'Dano ou vazamento', 'Outro'];
+const opcoes = (ops, vazio) => `<option value="">${vazio || 'Escolha'}</option>` +
+  ops.map(([id, t]) => `<option value="${esc(id)}">${esc(t)}</option>`).join('');
+
+function telaManutencao() {
+  v.innerHTML = '<h2>Manutenção e troca</h2><button class="main" id="e">Enviar para manutenção / trocar</button>' +
+    '<button class="main" id="r">Registrar retorno</button><button id="x">Menu</button>';
+  $('e').onclick = formEnvio;
+  $('r').onclick = formRetorno;
+  $('x').onclick = menu;
+}
+
+async function enviarOnline(acao, dados, m, botao) {
+  if (!navigator.onLine) { m.textContent = 'Precisa de internet.'; return null; }
+  botao.disabled = true;
+  m.textContent = 'Registrando...';
+  try {
+    const r = await api({ acao, dados: { token: crypto.randomUUID(), idBombeiro: cfg.bombeiro, ...dados } });
+    if (!r.ok) throw new Error(r.erro);
+    return r;
+  } catch (e) {
+    botao.disabled = false;
+    m.textContent = 'Não registrado: ' + e.message;
+    return null;
+  }
+}
+
+function formEnvio() {
+  const cad = get('cad', {}), res = cad.reservas || {};
+  const eq = { extintor: get('ext', []).map(e => [e.ID, e.ID + ', ' + e.Setor + ', ' + e.Local_exato]),
+    mangueira: cad.mangueiras || [] };
+  v.innerHTML = `<h2>Enviar para manutenção</h2>
+  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option></select></label>
+  <label>Equipamento<select id="eqp"></select></label>
+  <label>Motivo<select id="mo">${opcoes(MOTIVOS_MNT.map(x => [x, x]))}</select></label>
+  <label>Fornecedor ou destino<input id="fo"></label>
+  <label>Nº da OS ou nota (opcional)<input id="os"></label>
+  <label>Reserva instalada no lugar (opcional)<select id="rs"></select></label>
+  <label>Previsão de retorno (opcional)<input id="pv" type="date"></label>
+  <label>Observação (opcional)<textarea id="ob" rows="2" maxlength="500"></textarea></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Registrar envio</button><button id="x">Voltar</button>`;
+  const montar = () => {
+    $('eqp').innerHTML = opcoes(eq[$('tp').value]);
+    $('rs').innerHTML = opcoes(res[$('tp').value] || [], 'Sem reserva');
+  };
+  $('tp').onchange = montar;
+  montar();
+  $('x').onclick = telaManutencao;
+  $('s').onclick = async () => {
+    const m = $('m');
+    if (!$('eqp').value || !$('mo').value || !$('fo').value.trim()) {
+      return m.textContent = 'Escolha o equipamento, o motivo e informe o fornecedor.';
+    }
+    const r = await enviarOnline('manutencao', { tipo: $('tp').value, id: $('eqp').value, motivo: $('mo').value,
+      fornecedor: $('fo').value.trim(), os: $('os').value.trim(), reserva: $('rs').value,
+      previsao: $('pv').value, observacao: $('ob').value.trim() }, m, $('s'));
+    if (!r) return;
+    m.textContent = 'Registrado como ' + r.id + '. O equipamento saiu de serviço.';
+    sincronizar();
+  };
+}
+
+function formRetorno() {
+  const abertos = get('cad', {}).manutencoes || [];
+  v.innerHTML = `<h2>Registrar retorno</h2>
+  <label>Envio em aberto<select id="rg">${opcoes(abertos)}</select></label>
+  <label>Resultado<select id="rs"><option>Retornou aprovado</option><option>Baixado (condenado)</option></select></label>
+  <label>Nova validade (recarga ou teste)<input id="nv" type="date"></label>
+  <label>Ano do próximo teste hidrostático (extintor, opcional)<input id="th" inputmode="numeric"></label>
+  <label>Observação (opcional)<textarea id="ob" rows="2" maxlength="500"></textarea></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Registrar retorno</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaManutencao;
+  $('s').onclick = async () => {
+    const m = $('m'), baixa = $('rs').value.startsWith('Baixado');
+    if (!$('rg').value) return m.textContent = 'Escolha o envio.';
+    if (!baixa && !$('nv').value) return m.textContent = 'Informe a nova validade.';
+    const r = await enviarOnline('retorno', { idRegistro: $('rg').value, resultado: $('rs').value,
+      novaValidade: $('nv').value, novoTH: $('th').value.trim(), observacao: $('ob').value.trim() }, m, $('s'));
+    if (!r) return;
+    m.textContent = 'Retorno registrado.';
+    sincronizar();
+  };
+}
