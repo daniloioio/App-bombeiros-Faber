@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-18-ne-re';
+const VERSAO_APP = '2026-12-18-ne-re-2';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -106,6 +106,15 @@ function telaCadastros() {
 
 function formCadastro(ent) {
   const [titulo, etiqueta, campos] = CAD[ent];
+  if (ent === 'bombeiro' && !get('cad', {}).capacidades?.registro_ne_re) {
+    v.innerHTML = `<h2>Cadastro bloqueado</h2><p>O servidor ainda não está na versão que grava Registro NE e RE
+      (ou o app ainda não sincronizou). Para não gravar o bombeiro incompleto, o cadastro foi bloqueado.</p>
+      <p>No Apps Script: salve todos os arquivos e use Implantar &gt; Gerenciar implantações &gt; lápis &gt;
+      Nova versão. Depois toque em Atualizar e enviar.</p><button class="main" id="a2">Atualizar e enviar</button><button id="x">Voltar</button>`;
+    $('a2').onclick = async () => { await sincronizar(); formCadastro(ent); };
+    $('x').onclick = telaCadastros;
+    return;
+  }
   v.innerHTML = `<h2>Novo: ${titulo}</h2>` + campos.map(([nome, rotulo, tipo]) => {
     const t = typeof tipo === 'string' ? tipo.replace('?', '') : tipo;
     const opc = typeof tipo === 'string' && tipo.endsWith('?') ? ' (opcional)' : '';
@@ -129,7 +138,15 @@ function formCadastro(ent) {
       const r = await api({ acao: 'cadastrar', dados: { token: crypto.randomUUID(), entidade: ent,
         idBombeiro: cfg.bombeiro, campos: dados } });
       if (!r.ok) throw new Error(r.erro);
-      v.innerHTML = `<h2>${titulo} cadastrado</h2><p style="font-size:1.4rem;font-weight:700">${esc(r.id)}</p>` +
+      let conf = '';
+      if (ent === 'bombeiro') {
+        const g = r.gravados_ne_re;
+        if (!g || String(g.NE) !== dados.Registro_NE || String(g.RE) !== dados.Registro_RE) {
+          throw new Error(r.id + ' foi criado, mas o servidor NÃO confirmou NE e RE. Preencha os dois na planilha e publique Nova versão no Apps Script.');
+        }
+        conf = `<p>Gravado: NE ${esc(g.NE)}, RE ${esc(g.RE)}</p>`;
+      }
+      v.innerHTML = `<h2>${titulo} cadastrado</h2><p style="font-size:1.4rem;font-weight:700">${esc(r.id)}</p>${conf}` +
         (etiqueta ? `<button class="main" id="q">Gerar etiqueta QR</button>` : '') +
         '<button id="o">Cadastrar outro</button><button id="x">Menu</button>';
       if (etiqueta) $('q').onclick = () => { location.href = 'qr.html?ids=' + encodeURIComponent(r.id); };
