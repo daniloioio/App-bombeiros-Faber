@@ -91,7 +91,7 @@ const CAD = {
     ['Km_atual', 'Km atual', 'n'], ['Proxima_revisao', 'Próxima revisão', 'd?']]],
   item: ['Item de estoque', false, [['Item', 'Item', 't'], ['Unidade', 'Unidade (un, cx...)', 't'],
     ['Estoque_minimo', 'Estoque mínimo', 'n']]],
-  bombeiro: ['Bombeiro', false, [['Nome', 'Nome', 't'], ['Email', 'E-mail', 't?'], ['Turno', 'Turno', 't?']]]
+  bombeiro: ['Bombeiro', false, [['Nome', 'Nome', 't'], ['Registro_NE', 'Registro NE', 't'], ['Registro_RE', 'Registro RE', 't'], ['Email', 'E-mail', 't?'], ['Turno', 'Turno', 't?']]]
 };
 
 function telaCadastros() {
