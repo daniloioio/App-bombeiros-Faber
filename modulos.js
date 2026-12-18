@@ -1,3 +1,4 @@
+const VERSAO_APP = '2026-12-18-ne-re';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -18,7 +19,8 @@ function menu() {
   v.innerHTML = '<button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
     '<button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
-    '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>';
+    '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>' +
+    `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
     b.onclick = () => {
       const k = b.dataset.m;
