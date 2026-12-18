@@ -73,7 +73,7 @@ async function sincronizar(){
     }
   }catch(e){
     sucesso=false;
-    aviso='Falha na comunicação: '+(e.message||'erro desconhecido')+'. Inspeções mantidas no aparelho.';
+    aviso='Falha na comunicação: '+(e.message||'erro desconhecido')+'. Registros mantidos no aparelho. Em Configurações, use Testar servidor.';
   }finally{
     if(recusa) aviso=recusa+aviso;
     enviando=false;
@@ -87,7 +87,15 @@ function config(){
   <label>URL do app da web<input id="u" value="${esc(cfg?.url)}"></label>
   <label>Chave do app<input id="c" type="password" value="${esc(cfg?.chave)}"></label>
   <label>Seu ID de bombeiro<input id="b" placeholder="BC-001" value="${esc(cfg?.bombeiro)}"></label>
-  <p id="m" role="alert"></p><button class="main" id="s">Salvar configuração</button>`;
+  <p id="m" role="alert"></p><button type="button" id="t">Testar servidor</button><button class="main" id="s">Salvar configuração</button>`;
+  $('t').onclick=async()=>{
+    const m=$('m');m.textContent='Testando...';
+    try{
+      const t=await (await fetch($('u').value.trim())).text();
+      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+'.'}
+      catch(e){m.textContent='O servidor devolveu uma página de erro, não a API: '+t.replace(/<[^>]*>/g,' ').trim().slice(0,160)}
+    }catch(e){m.textContent='Sem resposta ('+e.message+'). Confira a URL, o acesso Qualquer pessoa e se algum arquivo .gs tem erro.'}
+  };
   $('s').onclick=()=>{
     const url=$('u').value.trim(),chave=$('c').value.trim(),bombeiro=$('b').value.trim().toUpperCase();
     if(!url.startsWith('https://script.google.com/')||!chave||!bombeiro)return $('m').textContent='Preencha os três campos com a URL do Apps Script.';
@@ -129,18 +137,9 @@ async function lerQr(){
         const codes=await detector.detect(video);
         if(fim||!codes.length)return;
         const raw=(codes[0].rawValue||'').trim();
-        let id=raw;
-        try{
-          const u=new URL(raw);
-          id=u.searchParams.get('id')||u.pathname.split('/').filter(Boolean).pop()||raw;
-        }catch(e){}
-        const equipamentos=get('ext',[]);
-        const equipamento=equipamentos.find(x=>String(x.ID).toUpperCase()===String(id).toUpperCase());
-        if(equipamento){
-          parar();inspecao(equipamento);
-        }else{
-          $('qrm').textContent='QR lido ('+id+'), mas esse ID não está na lista. Atualize os equipamentos.';
-        }
+        const r=resolverCodigo(raw);
+        if(r){parar();abrirResolvido(r)}
+        else $('qrm').textContent='Código lido ('+raw+'), mas não está cadastrado. Vincule a etiqueta em Cadastros.';
       }catch(e){$('qrm').textContent='Erro ao ler QR: '+e.message}
     },400);
   }catch(e){
@@ -217,10 +216,8 @@ async function abrir(){
   if(!cfg)return config();
   menu();await sincronizar();
   if(!alvo)return;
-  const e=get('ext',[]).find(x=>x.ID===alvo);
-  if(e){alvo=null;inspecao(e)}
-  else if((get('cad',{}).mangueiras||[]).some(m=>m[0]===alvo)){formulario('mangueira',alvo);alvo=null}
-  else if((get('cad',{}).viaturas||[]).some(m=>m[0]===alvo)){formulario('viatura',alvo);alvo=null}
+  const r=resolverCodigo(alvo);
+  if(r){alvo=null;abrirResolvido(r)}
 }
 addEventListener('online',sincronizar);addEventListener('offline',estado);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
