@@ -1,26 +1,40 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#9b1c28">
+<meta name="theme-color" content="#0b0f17">
 <title>Brigada Faber-Castell</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icone-192.png">
 <style>
-:root{--bg:#f3f6fa;--card:#fff;--ink:#17263d;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#101a2b;--card:#1a2840;--ink:#edf2fa;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
-header{background:#9b1c28;color:#fff;padding:14px 16px}header b{font-size:1.3rem}
-main{max-width:30rem;margin:auto;padding:16px}
-button,input,textarea{font:inherit;color:inherit;background:var(--card);border:2px solid #7b879c;border-radius:10px;padding:10px;width:100%;margin-bottom:8px}
-button{font-weight:700;cursor:pointer}.main{background:#9b1c28;border-color:#9b1c28;color:#fff}
+:root{--bg:#070a10;--card:#141b29;--card2:#1c2638;--ink:#f7f9fc;--mut:#b9c5d9;--line:#5a6b8f;--red:#d42a3a;--ok:#2fbf71;--warn:#ffc83d;--bad:#ff5a67;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+header{background:#0b0f17;color:#fff;padding:12px 16px;border-bottom:4px solid var(--red)}header b{font-size:1.3rem;letter-spacing:.2px}
+#status{color:var(--mut);font-size:.85rem;margin-top:2px}
+main{max-width:34rem;margin:auto;padding:16px}
+h2{margin:.3rem 0 .8rem}a{color:#8ec5ff}
+button,input,textarea,select{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;width:100%;min-height:48px;margin-bottom:10px}
+select{padding-right:6px}
+button{font-weight:700;cursor:pointer}button:active{filter:brightness(1.25)}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.main{background:var(--red);border-color:var(--red);color:#fff}
+input[type=checkbox]{width:auto;min-height:0;margin-right:8px;transform:scale(1.4)}
+fieldset{border:2px solid var(--line);border-radius:10px;margin:10px 0;padding:10px}fieldset.pare{border-color:var(--bad)}legend{padding:0 6px}
+.tag-pare{color:var(--bad)}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grade .main{margin:0;min-height:96px;display:flex;align-items:flex-end;text-align:left;font-size:1.05rem;line-height:1.2;background:var(--card2);border:2px solid var(--line);border-left:8px solid var(--c,var(--red))}
+.grade .main:active{background:#26334d}
+.grade [data-m=ext]{--c:#d42a3a}.grade [data-m=mangueira]{--c:#4ea1ff}.grade [data-m=ocorrencia]{--c:#ff9f43}.grade [data-m=estoque]{--c:#b28dff}
+.grade [data-m=chk]{--c:#2fbf71}.grade [data-m=uso]{--c:#2ec4d6}.grade [data-m=mnt]{--c:#ffc83d}.grade [data-m=ler]{--c:#f7f9fc}.grade [data-m=cad]{--c:#8a99b8}.grade [data-m=qr]{--c:#8a99b8}
+.alerta{padding:12px;border-radius:10px;border:3px solid;margin:10px 0}
+.alerta.pare{background:#3b0d13;border-color:var(--bad)}.alerta.atencao{background:#3a2c05;border-color:var(--warn)}
+.cartao{border:2px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--card)}.cartao.defeito{border-color:var(--bad)}
 .item{text-align:left}.pencil{display:block;height:10px;border-radius:3px;margin:6px 0;width:var(--w);background:var(--c);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%)}
-.q{background:var(--card);border-radius:10px;padding:10px;margin-bottom:8px}.q div{display:flex;gap:6px;margin-top:6px}.q button{margin:0;font-size:.85rem}
-.q button[aria-pressed=true]{background:#17663f;border-color:#17663f;color:#fff}
-.q button.nc[aria-pressed=true]{background:#c6202e;border-color:#c6202e}
+.q{background:var(--card);border-radius:10px;padding:10px;margin-bottom:10px}.q div{display:flex;gap:6px;margin-top:6px}.q button{margin:0;font-size:.85rem}
+.q button[aria-pressed=true]{background:#1f7a4a;border-color:#1f7a4a;color:#fff}
+.q button.nc[aria-pressed=true]{background:var(--red);border-color:var(--red)}
 </style></head><body>
 <header><b>Brigada Faber-Castell</b><div id="status" role="status"></div></header>
 <main id="v"></main>
-<style>select{font:inherit;width:100%;padding:10px;margin-bottom:8px;border-radius:10px;background:var(--card);color:var(--ink)}</style>
 <script src="modulos.js"></script>
 <script>
 const $=id=>document.getElementById(id), v=$('v');
@@ -108,7 +122,7 @@ function lista(){
   $('mn').onclick=menu;
   $('lista').innerHTML=ext.map((e,i)=>{
     const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
-    const [c,t]=isNaN(n)?['#7b879c','Sem data de validade']:n<0?['#c6202e','Vencido']:n<=30?['#e8a300','Vence em '+n+' dias']:['#17804a','Em dia'];
+    const [c,t]=isNaN(n)?['#8a99b8','Sem data de validade']:n<0?['#ff5a67','Vencido']:n<=30?['#ffc83d','Vence em '+n+' dias']:['#2fbf71','Em dia'];
     return `<button class="item" data-i="${i}">${esc(e.ID)}, ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${t}</button>`;
   }).join('')||'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>';
   v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
@@ -167,7 +181,7 @@ function pesagem(e){
     $('s').disabled=!(peso>0);
     if(!(peso>0))return $('res').textContent='';
     const pct=Math.round(Math.max(0,nominal-medida)/nominal*10000)/100;
-    const [t,c]=medida<0||peso>cheio+0.1?['VERIFICAR o peso digitado','#b07d00']:pct>=10?['REPROVADO: retirar de uso','#c6202e']:['APROVADO','#17804a'];
+    const [t,c]=medida<0||peso>cheio+0.1?['VERIFICAR o peso digitado','#ffc83d']:pct>=10?['REPROVADO: retirar de uso','#ff5a67']:['APROVADO','#2fbf71'];
     $('res').textContent=`${t}. CO2 medido ${kg(medida)}, perda ${String(pct).replace('.',',')}%.`;$('res').style.color=c;
   };
   $('x').onclick=lista;

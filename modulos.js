@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-19-uso-1';
+const VERSAO_APP = '2026-12-19-escuro-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -14,10 +14,10 @@ const TELAS = {
 };
 
 function menu() {
-  v.innerHTML = '<button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
+  v.innerHTML = '<div class="grade"><button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
-    '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>' +
+    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
+    '<button id="a" style="margin-top:14px">Atualizar e enviar</button><button id="g">Configurações</button>' +
     `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
     b.onclick = () => {
@@ -380,8 +380,8 @@ function checklistViatura(idViatura) {
   const resp = {};
   v.innerHTML = `<h2>${esc(nome)}</h2><p><small>${esc(tipo)}. Itens com PARE: se irregulares, o equipamento deve ir IMEDIATAMENTE para manutenção.</small></p>
   <p id="prog" role="status"></p>` + itens.map(([n, desc, grupo]) => `
-  <fieldset data-n="${n}" style="margin:8px 0;padding:8px;border:2px solid ${grupo === 'PARE' ? '#9b1c28' : '#7b879c'};border-radius:8px">
-    <legend>${n}${grupo === 'PARE' ? ' <strong style="color:#9b1c28">PARE</strong>' : ''}</legend>
+  <fieldset data-n="${n}" class="${grupo === 'PARE' ? 'pare' : ''}">
+    <legend>${n}${grupo === 'PARE' ? ' <strong class="tag-pare">PARE</strong>' : ''}</legend>
     <div>${esc(desc)}</div>
     <button type="button" data-r="R">Regular</button> <button type="button" data-r="I">Irregular</button>
     <div class="det" hidden>
@@ -396,7 +396,8 @@ function checklistViatura(idViatura) {
     f.querySelectorAll('[data-r]').forEach(b => {
       const on = b.dataset.r === r;
       b.style.fontWeight = on ? '700' : '400';
-      b.style.background = on ? (r === 'I' ? '#f4b6b6' : '#cfe8d2') : '';
+      b.style.background = on ? (r === 'I' ? '#a3212d' : '#1f7a4a') : '';
+      b.style.color = on ? '#fff' : '';
     });
     f.querySelector('.det').hidden = r !== 'I';
   };
@@ -443,12 +444,12 @@ function checklistViatura(idViatura) {
 function resultadoChecklist(idViatura, nome, irregulares, pare, pendente) {
   const envio = pendente ? 'Salvo no aparelho. Será enviado quando houver sinal.' : 'Enviado para a planilha.';
   v.innerHTML = `<h2>${esc(nome)}</h2><p>${envio}</p>` + (pare.length
-    ? `<div role="alert" style="background:#fde4e6;border:3px solid #9b1c28;padding:12px;border-radius:8px">
+    ? `<div role="alert" class="alerta pare">
         <strong>PARE: item(ns) ${pare.join(', ')} irregular(es).</strong><br>
         Encaminhe a viatura IMEDIATAMENTE para manutenção e avise o líder.</div>
        <button class="main" id="mn">Enviar a viatura para manutenção agora</button>`
     : irregulares.length
-      ? `<div role="alert" style="background:#fff3cd;border:3px solid #c9a227;padding:12px;border-radius:8px">
+      ? `<div role="alert" class="alerta atencao">
           <strong>ATENÇÃO: item(ns) ${irregulares.join(', ')} irregular(es).</strong><br>
           Comunique ao líder e encaminhe para manutenção na primeira oportunidade.</div>`
       : '<p><strong>Tudo regular.</strong></p>') + '<button id="x">Menu</button>';
@@ -503,11 +504,11 @@ const PERFIL_VISTO = { portaria_saida: 'Portaria', portaria_retorno: 'Portaria',
 
 function painelUso(l, mensagem) {
   const u = l.usuario, ehCondutor = u.perfis.includes('Condutor');
-  const card = t => `<div style="border:2px solid ${t.defeito ? '#9b1c28' : '#7b879c'};border-radius:8px;padding:8px;margin:8px 0">
+  const card = t => `<div class="cartao${t.defeito ? ' defeito' : ''}">
     <strong>${esc(t.id)}</strong> ${esc(t.viatura)} ${esc(t.placa)}<br>
     ${esc(t.condutor)} para ${esc(t.destino)} (${esc(t.motivo)})<br>
     Saída ${esc(t.saida)}, km ${esc(t.kmSaida)}${t.retornado ? '. Retorno ' + esc(t.retorno) + ', km ' + esc(t.kmRetorno) : ''}<br>
-    <em>${esc(t.status)}</em>${t.defeito ? ' <strong style="color:#9b1c28">VEÍCULO COM DEFEITO</strong>' : ''}
+    <em>${esc(t.status)}</em>${t.defeito ? ' <strong class="tag-pare">VEÍCULO COM DEFEITO</strong>' : ''}
     ${ehCondutor && !t.retornado && t.condutorId === u.id ? `<br><button class="main" data-ret="${esc(t.id)}">Registrar retorno</button>` : ''}
     ${t.pend.filter(k => u.perfis.includes(PERFIL_VISTO[k]) && (k === 'portaria_saida' || t.retornado))
       .map(k => `<br><button class="main" data-vi="${k}|${esc(t.id)}">${ROTULO_VISTO[k]}</button>`).join('')}
