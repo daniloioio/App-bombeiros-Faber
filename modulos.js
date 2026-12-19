@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-19-checklist-1';
+const VERSAO_APP = '2026-12-19-checklist-2';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -355,9 +355,16 @@ function telaChecklist() {
   if (!(cad.capacidades || {}).checklist) {
     aviso = 'O servidor ainda não tem o checklist. Publique a nova versão do Apps Script e use Atualizar e enviar.'; return estado();
   }
+  const nomesTipos = Object.keys(itens);
+  const comTipo = (cad.viaturas || []).filter(([id]) => tipos[id]);
+  let motivo = 'Nenhuma viatura pronta.';
+  if (!nomesTipos.length) motivo = 'A planilha não tem os itens do checklist. No Google Planilhas, use o menu Brigada > Configurar checklist das viaturas, depois toque em Atualizar e enviar.';
+  else if (!(cad.viaturas || []).length) motivo = 'Nenhuma viatura em serviço cadastrada. Veja a aba Viaturas (coluna Ativo e Situação).';
+  else if (!comTipo.length) motivo = 'Nenhuma viatura tem Tipo_checklist. Na aba Viaturas, preencha a coluna com um destes textos exatos: ' + nomesTipos.join(' ou ') + '. Depois toque em Atualizar e enviar.';
+  else motivo = 'O tipo escrito na planilha (' + [...new Set(comTipo.map(([id]) => tipos[id]))].join(', ') + ') não bate com os tipos de Checklist_Itens (' + nomesTipos.join(', ') + ').';
   v.innerHTML = '<h2>Checklist diário da viatura</h2>' + (lista.length
     ? lista.map(([id, t]) => `<button class="main" data-v="${esc(id)}">${esc(t)} (${esc(tipos[id])})</button>`).join('')
-    : '<p>Nenhuma viatura pronta. Em Cadastros, informe o tipo de checklist da viatura, ou preencha Tipo_checklist na planilha, e use Atualizar e enviar.</p>') +
+    : '<p>' + esc(motivo) + '</p>') +
     '<button id="x">Menu</button>';
   v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => checklistViatura(b.dataset.v));
   $('x').onclick = menu;
