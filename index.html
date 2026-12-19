@@ -92,7 +92,7 @@ function config(){
     const m=$('m');m.textContent='Testando...';
     try{
       const t=await (await fetch($('u').value.trim())).text();
-      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+'.'}
+      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+', uso: '+j.uso+'.'}
       catch(e){m.textContent='O servidor devolveu uma página de erro, não a API: '+t.replace(/<[^>]*>/g,' ').trim().slice(0,160)}
     }catch(e){m.textContent='Sem resposta ('+e.message+'). Confira a URL, o acesso Qualquer pessoa e se algum arquivo .gs tem erro.'}
   };

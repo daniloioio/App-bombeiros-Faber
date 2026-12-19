@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-19-checklist-2';
+const VERSAO_APP = '2026-12-19-uso-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -16,7 +16,7 @@ const TELAS = {
 function menu() {
   v.innerHTML = '<button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
+    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
     '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>' +
     `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
@@ -30,6 +30,7 @@ function menu() {
       });
       else if (k === 'cad') telaCadastros();
       else if (k === 'chk') telaChecklist();
+      else if (k === 'uso') telaUso();
       else if (k === 'mnt') telaManutencao();
       else if (k === 'qr') location.href = 'qr.html';
       else formulario(k);
@@ -99,8 +100,10 @@ const CAD = {
 function telaCadastros() {
   v.innerHTML = '<h2>Cadastros</h2>' + Object.entries(CAD).map(([k, c]) =>
     `<button class="main" data-c="${k}">Novo: ${c[0]}</button>`).join('') +
+    '<button class="main" data-c="usuario">Novo: Usuário do controle de uso</button><button data-c="pin">Redefinir PIN de usuário</button>' +
     '<button data-c="vincular">Vincular etiqueta/QR existente</button><button id="x">Menu</button>';
-  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => b.dataset.c === 'vincular' ? telaVincular() : formCadastro(b.dataset.c));
+  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => ({ vincular: telaVincular, usuario: formUsuario, pin: formRedefinirPin }[b.dataset.c] ||
+    (() => formCadastro(b.dataset.c)))());
   $('x').onclick = menu;
 }
 
@@ -452,4 +455,174 @@ function resultadoChecklist(idViatura, nome, irregulares, pare, pendente) {
   if (pare.length) $('mn').onclick = () => formEnvio({ tipo: 'viatura', id: idViatura, motivo: 'Defeito',
     obs: 'Checklist diário: item(ns) PARE ' + pare.join(', ') });
   $('x').onclick = menu;
+}
+
+// ---------- Controle de uso de veículos (identificação por PIN) ----------
+let sessaoUso = null;   // só na memória: {usuario, pin}; some ao fechar o app
+
+async function usoChamar(op, extra, m, botao) {
+  if (!navigator.onLine) { m.textContent = 'Precisa de internet.'; return null; }
+  if (botao) botao.disabled = true;
+  m.textContent = 'Aguarde...';
+  try {
+    const r = await api({ acao: 'uso', dados: { op, token: crypto.randomUUID(), ...(sessaoUso || {}), ...extra } });
+    if (!r.ok) throw new Error(r.erro);
+    return r;
+  } catch (e) {
+    if (botao) botao.disabled = false;
+    m.textContent = 'Não registrado: ' + e.message;
+    return null;
+  }
+}
+
+async function telaUso() {
+  sessaoUso = null;
+  if (!(get('cad', {}).capacidades || {}).uso) {
+    aviso = 'O servidor ainda não tem o controle de uso. Publique a nova versão do Apps Script e use Atualizar e enviar.'; return estado();
+  }
+  v.innerHTML = '<h2>Controle de uso de veículos</h2><p id="m" role="status">Carregando usuários...</p>';
+  const r = await usoChamar('usuarios', {}, $('m'));
+  if (!r) { v.insertAdjacentHTML('beforeend', '<button id="x">Menu</button>'); $('x').onclick = menu; return; }
+  v.innerHTML = `<h2>Controle de uso de veículos</h2>
+  <label>Seu nome<select id="us">${opcoes(r.usuarios, 'Escolha')}</select></label>
+  <label>PIN<input id="pn" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Entrar</button><button id="x">Menu</button>`;
+  $('x').onclick = menu;
+  $('s').onclick = async () => {
+    if (!$('us').value || !$('pn').value) return $('m').textContent = 'Escolha o nome e digite o PIN.';
+    sessaoUso = { usuario: $('us').value, pin: $('pn').value };
+    const l = await usoChamar('login', {}, $('m'), $('s'));
+    if (!l) { sessaoUso = null; $('pn').value = ''; return; }
+    painelUso(l);
+  };
+}
+
+const ROTULO_VISTO = { portaria_saida: 'Dar visto da portaria (saída)', portaria_retorno: 'Dar visto da portaria (retorno)',
+  transporte: 'Dar visto do transporte', sco: 'Dar visto do SCO' };
+const PERFIL_VISTO = { portaria_saida: 'Portaria', portaria_retorno: 'Portaria', transporte: 'Transporte', sco: 'SCO' };
+
+function painelUso(l, mensagem) {
+  const u = l.usuario, ehCondutor = u.perfis.includes('Condutor');
+  const card = t => `<div style="border:2px solid ${t.defeito ? '#9b1c28' : '#7b879c'};border-radius:8px;padding:8px;margin:8px 0">
+    <strong>${esc(t.id)}</strong> ${esc(t.viatura)} ${esc(t.placa)}<br>
+    ${esc(t.condutor)} para ${esc(t.destino)} (${esc(t.motivo)})<br>
+    Saída ${esc(t.saida)}, km ${esc(t.kmSaida)}${t.retornado ? '. Retorno ' + esc(t.retorno) + ', km ' + esc(t.kmRetorno) : ''}<br>
+    <em>${esc(t.status)}</em>${t.defeito ? ' <strong style="color:#9b1c28">VEÍCULO COM DEFEITO</strong>' : ''}
+    ${ehCondutor && !t.retornado && t.condutorId === u.id ? `<br><button class="main" data-ret="${esc(t.id)}">Registrar retorno</button>` : ''}
+    ${t.pend.filter(k => u.perfis.includes(PERFIL_VISTO[k]) && (k === 'portaria_saida' || t.retornado))
+      .map(k => `<br><button class="main" data-vi="${k}|${esc(t.id)}">${ROTULO_VISTO[k]}</button>`).join('')}
+    </div>`;
+  v.innerHTML = `<h2>${esc(u.nome)}</h2><p><small>Perfil: ${esc(u.perfis.join(', '))}</small></p>` +
+    (ehCondutor ? '<button class="main" id="ns">Nova saída de veículo</button>' : '') +
+    '<h3>Em aberto</h3>' + (l.abertos.length ? l.abertos.map(card).join('') : '<p>Nada em aberto.</p>') +
+    '<p id="m" role="alert"></p><button id="at">Atualizar lista</button><button id="tp">Trocar meu PIN</button><button id="sx">Sair</button>';
+  if (mensagem) $('m').textContent = mensagem;
+  const recarregar = async () => { const n = await usoChamar('login', {}, $('m')); if (n) painelUso(n); };
+  if (ehCondutor) $('ns').onclick = () => formSaidaUso(l);
+  v.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => formRetornoUso(l, l.abertos.find(t => t.id === b.dataset.ret)));
+  v.querySelectorAll('[data-vi]').forEach(b => b.onclick = async () => {
+    const [k, id] = b.dataset.vi.split('|');
+    if (!confirm(ROTULO_VISTO[k] + ' em ' + id + '?')) return;
+    const r = await usoChamar('visto_' + k, { idRegistro: id }, $('m'), b);
+    if (!r) return;
+    const n = await usoChamar('login', {}, $('m'));
+    if (n) painelUso(n, 'Visto registrado em ' + id + '.');
+  });
+  $('at').onclick = recarregar;
+  $('tp').onclick = () => formTrocarPin(l);
+  $('sx').onclick = () => { sessaoUso = null; menu(); };
+}
+
+function formSaidaUso(l) {
+  v.innerHTML = `<h2>Nova saída</h2>
+  <label>Veículo<select id="vt">${opcoes(l.viaturas)}</select></label>
+  <label>Destino / localidade<input id="de" maxlength="120"></label>
+  <label>Motivo<input id="mo" maxlength="120"></label>
+  <label>Seção<input id="se" maxlength="80" value="${esc(l.usuario.setor)}"></label>
+  <label>Acompanhante(s) (opcional)<input id="ac" maxlength="120"></label>
+  <label>Mercadorias a serem retiradas / outros (opcional)<input id="me" maxlength="200"></label>
+  <label>Km de saída<input id="km" inputmode="decimal"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Registrar saída</button><button id="x">Voltar</button>`;
+  $('x').onclick = () => painelUso(l);
+  $('s').onclick = async () => {
+    const m = $('m');
+    if (!$('vt').value || !$('de').value.trim() || !$('mo').value.trim() || !$('km').value.trim()) {
+      return m.textContent = 'Escolha o veículo e preencha destino, motivo e km.';
+    }
+    const r = await usoChamar('saida', { idViatura: $('vt').value, destino: $('de').value, motivo: $('mo').value, secao: $('se').value,
+      acompanhantes: $('ac').value, mercadorias: $('me').value, kmSaida: $('km').value }, m, $('s'));
+    if (!r) return;
+    const n = await usoChamar('login', {}, m);
+    if (n) painelUso(n, 'Saída registrada: ' + r.id + '. A portaria dá o visto na saída.');
+  };
+}
+
+function formRetornoUso(l, t) {
+  v.innerHTML = `<h2>Retorno de ${esc(t.id)}</h2><p>${esc(t.viatura)} ${esc(t.placa)}. Km de saída: ${esc(t.kmSaida)}.</p>
+  <label>Km de retorno<input id="km" inputmode="decimal"></label>
+  <label><input type="checkbox" id="df"> Veículo com defeito</label>
+  <label id="dl" hidden>Descreva o defeito<textarea id="dt" rows="3" maxlength="300"></textarea></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Registrar retorno</button><button id="x">Voltar</button>`;
+  $('df').onchange = () => $('dl').hidden = !$('df').checked;
+  $('x').onclick = () => painelUso(l);
+  $('s').onclick = async () => {
+    const m = $('m');
+    if (!$('km').value.trim()) return m.textContent = 'Informe o km de retorno.';
+    const defeito = $('df').checked;
+    const r = await usoChamar('retorno', { idRegistro: t.id, kmRetorno: $('km').value, defeito, defeitoTexto: $('dt').value }, m, $('s'));
+    if (!r) return;
+    const n = await usoChamar('login', {}, m);
+    if (n) painelUso(n, r.defeito ? 'Retorno registrado. A brigada foi avisada do defeito e fará o checklist da viatura.' : 'Retorno registrado.');
+  };
+}
+
+function formTrocarPin(l) {
+  v.innerHTML = `<h2>Trocar meu PIN</h2><label>Novo PIN (4 a 6 números)<input id="np" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Trocar</button><button id="x">Voltar</button>`;
+  $('x').onclick = () => painelUso(l);
+  $('s').onclick = async () => {
+    const m = $('m'), novo = $('np').value.trim();
+    if (!/^\d{4,6}$/.test(novo)) return m.textContent = 'Use de 4 a 6 números.';
+    const r = await usoChamar('trocar_pin', { novoPin: novo }, m, $('s'));
+    if (!r) return;
+    sessaoUso.pin = novo;
+    m.textContent = 'PIN trocado.';
+  };
+}
+
+function formUsuario() {
+  v.innerHTML = `<h2>Novo usuário do controle de uso</h2>
+  <label>Nome<input id="nm" maxlength="80"></label>
+  <label>Matrícula<input id="mt" maxlength="20"></label>
+  <label>Seção / setor<input id="st" maxlength="80"></label>
+  <fieldset><legend>Perfil (pode marcar mais de um)</legend>
+  ${['Condutor', 'Portaria', 'Transporte', 'SCO', 'Brigada'].map(p => `<label><input type="checkbox" class="pf" value="${p}"> ${p}</label>`).join('')}</fieldset>
+  <label>PIN inicial (4 a 6 números)<input id="pn" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Cadastrar</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaCadastros;
+  $('s').onclick = async () => {
+    const m = $('m'), perfis = [...v.querySelectorAll('.pf:checked')].map(c => c.value);
+    if (!$('nm').value.trim() || !$('mt').value.trim() || !perfis.length || !/^\d{4,6}$/.test($('pn').value)) {
+      return m.textContent = 'Preencha nome, matrícula, escolha um perfil e um PIN de 4 a 6 números.';
+    }
+    const r = await enviarOnline('usuario', { op: 'cadastrar', campos: { Nome: $('nm').value, Matricula: $('mt').value,
+      Setor: $('st').value, Perfil: perfis.join(','), PIN: $('pn').value } }, m, $('s'));
+    if (r) { m.textContent = 'Usuário cadastrado: ' + r.id + '. Entregue o PIN pessoalmente e peça para trocá-lo.'; $('pn').value = ''; }
+  };
+}
+
+async function formRedefinirPin() {
+  v.innerHTML = '<h2>Redefinir PIN</h2><p id="m" role="status">Carregando...</p>';
+  const r = await usoChamar('usuarios', {}, $('m'));
+  if (!r) { v.insertAdjacentHTML('beforeend', '<button id="x">Voltar</button>'); $('x').onclick = telaCadastros; return; }
+  v.innerHTML = `<h2>Redefinir PIN</h2><label>Usuário<select id="us">${opcoes(r.usuarios)}</select></label>
+  <label>Novo PIN (4 a 6 números)<input id="pn" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Redefinir</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaCadastros;
+  $('s').onclick = async () => {
+    const m = $('m');
+    if (!$('us').value || !/^\d{4,6}$/.test($('pn').value)) return m.textContent = 'Escolha o usuário e um PIN de 4 a 6 números.';
+    const x = await enviarOnline('usuario', { op: 'redefinir_pin', idUsuario: $('us').value, pin: $('pn').value }, m, $('s'));
+    if (x) { m.textContent = 'PIN redefinido.'; $('pn').value = ''; }
+  };
 }
