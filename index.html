@@ -24,7 +24,7 @@ fieldset{border:2px solid var(--line);border-radius:10px;margin:10px 0;padding:1
 .grade .main{margin:0;min-height:96px;display:flex;align-items:flex-end;text-align:left;font-size:1.05rem;line-height:1.2;background:var(--card2);border:2px solid var(--line);border-left:8px solid var(--c,var(--red))}
 .grade .main:active{background:#26334d}
 .grade [data-m=ext]{--c:#d42a3a}.grade [data-m=mangueira]{--c:#4ea1ff}.grade [data-m=ocorrencia]{--c:#ff9f43}.grade [data-m=estoque]{--c:#b28dff}
-.grade [data-m=chk]{--c:#2fbf71}.grade [data-m=uso]{--c:#2ec4d6}.grade [data-m=mnt]{--c:#ffc83d}.grade [data-m=ler]{--c:#f7f9fc}.grade [data-m=cad]{--c:#8a99b8}.grade [data-m=qr]{--c:#8a99b8}
+.grade [data-m=chk]{--c:#2fbf71}.grade [data-m=uso]{--c:#2ec4d6}.grade [data-m=pci]{--c:#ff7a45}.grade [data-m=mnt]{--c:#ffc83d}.grade [data-m=ler]{--c:#f7f9fc}.grade [data-m=cad]{--c:#8a99b8}.grade [data-m=qr]{--c:#8a99b8}
 .alerta{padding:12px;border-radius:10px;border:3px solid;margin:10px 0}
 .alerta.pare{background:#3b0d13;border-color:var(--bad)}.alerta.atencao{background:#3a2c05;border-color:var(--warn)}
 .cartao{border:2px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--card)}.cartao.defeito{border-color:var(--bad)}
@@ -106,7 +106,7 @@ function config(){
     const m=$('m');m.textContent='Testando...';
     try{
       const t=await (await fetch($('u').value.trim())).text();
-      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+', uso: '+j.uso+'.'}
+      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+', uso: '+j.uso+', PCI: '+j.pci+'.'}
       catch(e){m.textContent='O servidor devolveu uma página de erro, não a API: '+t.replace(/<[^>]*>/g,' ').trim().slice(0,160)}
     }catch(e){m.textContent='Sem resposta ('+e.message+'). Confira a URL, o acesso Qualquer pessoa e se algum arquivo .gs tem erro.'}
   };

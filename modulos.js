@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-19-escuro-1';
+const VERSAO_APP = '2026-12-19-pci-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -16,7 +16,7 @@ const TELAS = {
 function menu() {
   v.innerHTML = '<div class="grade"><button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
+    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="pci">Inspeções PCI</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
     '<button id="a" style="margin-top:14px">Atualizar e enviar</button><button id="g">Configurações</button>' +
     `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
@@ -30,6 +30,7 @@ function menu() {
       });
       else if (k === 'cad') telaCadastros();
       else if (k === 'chk') telaChecklist();
+      else if (k === 'pci') telaPCI();
       else if (k === 'uso') telaUso();
       else if (k === 'mnt') telaManutencao();
       else if (k === 'qr') location.href = 'qr.html';
@@ -206,11 +207,11 @@ function telaVincular() {
   const cad = get('cad', {}), ext = get('ext', []);
   const lista = {
     extintor: ext.map(e => [e.ID, e.ID + ', ' + e.Setor]),
-    mangueira: cad.mangueiras || [], viatura: cad.viaturas || []
+    mangueira: cad.mangueiras || [], viatura: cad.viaturas || [], pci: cad.pci_pontos || []
   };
   v.innerHTML = `<h2>Vincular etiqueta existente</h2>
   <p>Use quando o equipamento já tem QR ou número de fábrica e você quer manter essa etiqueta.</p>
-  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option></select></label>
+  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option><option value="pci">Ponto PCI (botoeira, gerador, bombas)</option></select></label>
   <label>Equipamento<select id="eq"></select></label>
   <label>Código da etiqueta<input id="cd" autocomplete="off"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Vincular</button><button id="x">Voltar</button>`;
@@ -286,9 +287,9 @@ async function enviarOnline(acao, dados, m, botao) {
 function formEnvio(pre) {
   const cad = get('cad', {}), res = cad.reservas || {};
   const eq = { extintor: get('ext', []).map(e => [e.ID, e.ID + ', ' + e.Setor + ', ' + e.Local_exato]),
-    mangueira: cad.mangueiras || [], viatura: cad.viaturas || [] };
+    mangueira: cad.mangueiras || [], viatura: cad.viaturas || [], pci: cad.pci_pontos || [] };
   v.innerHTML = `<h2>Enviar para manutenção</h2>
-  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option></select></label>
+  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option><option value="pci">Ponto PCI (botoeira, gerador, bombas)</option></select></label>
   <label>Equipamento<select id="eqp"></select></label>
   <label>Motivo<select id="mo">${opcoes(MOTIVOS_MNT.map(x => [x, x]))}</select></label>
   <label>Fornecedor ou destino<input id="fo"></label>
@@ -328,7 +329,7 @@ function formRetorno() {
   v.innerHTML = `<h2>Registrar retorno</h2>
   <label>Envio em aberto<select id="rg">${opcoes(abertos)}</select></label>
   <label>Resultado<select id="rs"><option>Retornou aprovado</option><option>Baixado (condenado)</option></select></label>
-  <label>Nova validade (recarga ou teste)<input id="nv" type="date"></label>
+  <label>Nova validade (recarga ou teste; em branco para ponto PCI)<input id="nv" type="date"></label>
   <label>Ano do próximo teste hidrostático (extintor, opcional)<input id="th" inputmode="numeric"></label>
   <label>Observação (opcional)<textarea id="ob" rows="2" maxlength="500"></textarea></label>
   <p id="m" role="alert"></p><button class="main" id="s">Registrar retorno</button><button id="x">Voltar</button>`;
@@ -336,7 +337,6 @@ function formRetorno() {
   $('s').onclick = async () => {
     const m = $('m'), baixa = $('rs').value.startsWith('Baixado');
     if (!$('rg').value) return m.textContent = 'Escolha o envio.';
-    if (!baixa && !$('nv').value) return m.textContent = 'Informe a nova validade.';
     const r = await enviarOnline('retorno', { idRegistro: $('rg').value, resultado: $('rs').value,
       novaValidade: $('nv').value, novoTH: $('th').value.trim(), observacao: $('ob').value.trim() }, m, $('s'));
     if (!r) return;
@@ -349,6 +349,7 @@ function formRetorno() {
 // ---------- Checklist diário das viaturas ----------
 function acaoDe(d) {
   if (d.modulo === 'checklist_viatura') return 'checklist';
+  if (d.modulo === 'pci') return 'pci';
   return d.modulo ? 'registrar' : 'peso' in d ? 'pesar' : 'inspecionar';
 }
 
@@ -626,4 +627,144 @@ async function formRedefinirPin() {
     const x = await enviarOnline('usuario', { op: 'redefinir_pin', idUsuario: $('us').value, pin: $('pn').value }, m, $('s'));
     if (x) { m.textContent = 'PIN redefinido.'; $('pn').value = ''; }
   };
+}
+
+// ---------- Inspeções PCI (gerador, botoeiras do alarme, casa de bombas, outros) ----------
+function telaPCI() {
+  const cad = get('cad', {}), tipos = (cad.pci || {}).tipos || [];
+  if (!(cad.capacidades || {}).pci) {
+    aviso = 'O servidor ainda não tem as inspeções PCI. Publique a nova versão do Apps Script e use Atualizar e enviar.'; return estado();
+  }
+  v.innerHTML = '<h2>Inspeções PCI</h2>' + (tipos.length ? tipos.map((t, i) => {
+    const feitos = t.pontos.filter(p => p[6]).length;
+    return `<button class="main" data-i="${i}">${esc(t.tipo)}<br><small>${feitos} de ${t.pontos.length} inspecionados no mês</small></button>`;
+  }).join('') : '<p>Nenhum tipo configurado. Na planilha, use Brigada > Configurar inspeções PCI e depois toque em Atualizar e enviar.</p>') +
+    '<button id="x">Menu</button>';
+  v.querySelectorAll('[data-i]').forEach(b => b.onclick = () => rodadaPCI(tipos[Number(b.dataset.i)]));
+  $('x').onclick = menu;
+}
+
+function rodadaPCI(t) {
+  const resp = {};   // resp[idPonto][n] = 'S' | 'N' | 'NA'
+  const unico = t.pontos.length === 1;
+  v.innerHTML = `<h2>${esc(t.tipo)}</h2>` + (t.aviso ? `<div class="alerta atencao">${esc(t.aviso)}</div>` : '') +
+    (t.pedeTecnico ? '<label>Técnico de manutenção que acompanha<input id="tc" maxlength="80"></label>' : '') +
+    '<p id="prog" role="status"></p>' + t.pontos.map(p => `
+    <section class="cartao" data-p="${esc(p[0])}">
+      <h3>${esc(p[1])}</h3><small>${esc(p[0])}${p[3] ? ' · ' + esc(p[3]) : ''}${p[4] ? ' · ' + esc(p[4]) : ''}${p[5] === 'Em manutenção' ? ' · EM MANUTENÇÃO' : ''}${p[6] ? ' · já feito neste mês' : ''}</small>
+      <div><button type="button" data-tudo>${unico ? 'Marcar o que falta como S' : 'Tudo conforme (S)'}</button>
+      ${unico ? '' : '<button type="button" data-det>Detalhar</button>'}</div>
+      <p class="st vazio"></p>
+      <div class="det" ${unico ? '' : 'hidden'}>
+        ${t.itens.map(([n, desc]) => `<fieldset data-n="${n}"><legend>${n}</legend><div>${esc(desc)}</div>
+          <button type="button" data-r="S">S</button> <button type="button" data-r="N">N</button> <button type="button" data-r="NA">NA</button>
+          <div class="nd" hidden><label>O que está errado<textarea rows="2" maxlength="300"></textarea></label>
+          <label>Foto (obrigatória)<input type="file" accept="image/*" capture="environment"></label></div></fieldset>`).join('')}
+        ${t.medicoes.map(([n, rot, fmt]) => `<label>${esc(rot)}<input data-med="${n}" data-fmt="${fmt}" ${fmt === 'hora' ? 'type="time"' : 'inputmode="' + (fmt === 'texto' ? 'text' : 'decimal') + '"'} ${fmt === 'duracao' ? 'placeholder="MM:SS"' : fmt === 'horimetro' ? 'placeholder="HH:MM ou número"' : ''}></label>`).join('')}
+      </div></section>`).join('') +
+    `<label>Observação geral (opcional)<textarea id="og" rows="2" maxlength="300"></textarea></label>
+    <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
+
+  const sec = id => v.querySelector(`section[data-p="${id}"]`);
+  const completo = id => {
+    const r = resp[id] || {};
+    const faltam = t.itens.filter(([n, , ob]) => ob && !r[n]).length;
+    return { faltam, ok: faltam === 0 };
+  };
+  const pintar = id => {
+    const s = sec(id), r = resp[id] || {};
+    s.querySelectorAll('fieldset').forEach(f => {
+      const x = r[f.dataset.n];
+      f.querySelectorAll('[data-r]').forEach(b => {
+        const on = b.dataset.r === x;
+        b.style.background = on ? (x === 'N' ? '#a3212d' : x === 'NA' ? '#4a5878' : '#1f7a4a') : '';
+        b.style.color = on ? '#fff' : '';
+        b.style.fontWeight = on ? '700' : '';
+      });
+      f.querySelector('.nd').hidden = x !== 'N';
+    });
+    const c = completo(id), tocou = Object.keys(r).length > 0;
+    s.querySelector('.st').textContent = !tocou ? 'Ainda não inspecionado' : c.ok ? 'Itens completos' : c.faltam + ' item(ns) sem resposta';
+  };
+  const progresso = () => {
+    const feitos = t.pontos.filter(p => completo(p[0]).ok && Object.keys(resp[p[0]] || {}).length).length;
+    $('prog').textContent = feitos + ' de ' + t.pontos.length + ' pontos completos';
+  };
+  t.pontos.forEach(p => { resp[p[0]] = {}; });
+  v.querySelectorAll('section').forEach(s => {
+    const id = s.dataset.p;
+    s.querySelector('[data-tudo]').onclick = () => {
+      t.itens.forEach(([n]) => { if (!resp[id][n]) resp[id][n] = 'S'; });
+      pintar(id); progresso();
+    };
+    const det = s.querySelector('[data-det]');
+    if (det) det.onclick = () => { const d = s.querySelector('.det'); d.hidden = !d.hidden; };
+    s.querySelectorAll('fieldset').forEach(f => f.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      resp[id][f.dataset.n] = b.dataset.r; pintar(id); progresso();
+    }));
+    pintar(id);
+  });
+  progresso();
+  $('x').onclick = telaPCI;
+
+  $('s').onclick = async () => {
+    const m = $('m'), pontos = [];
+    const tecnico = t.pedeTecnico ? $('tc').value.trim() : '';
+    if (t.pedeTecnico && !tecnico) return m.textContent = 'Informe o nome do técnico de manutenção.';
+    for (const p of t.pontos) {
+      const id = p[0], r = resp[id], s = sec(id);
+      if (!Object.keys(r).length) continue;                     // ponto não tocado: fica de fora
+      const c = completo(id);
+      if (!c.ok) { s.scrollIntoView(); s.querySelector('.det').hidden = false; return m.textContent = p[1] + ' (' + id + '): faltam ' + c.faltam + ' item(ns).'; }
+      const respostas = [];
+      for (const [n] of t.itens) {
+        const f = s.querySelector(`fieldset[data-n="${n}"]`);
+        if (r[n] !== 'N') { respostas.push({ n, r: r[n] }); continue; }
+        const obs = f.querySelector('textarea').value.trim(), arq = f.querySelector('input').files[0];
+        if (!obs) { s.querySelector('.det').hidden = false; f.scrollIntoView(); return m.textContent = id + ' item ' + n + ': descreva o problema.'; }
+        if (!arq) { s.querySelector('.det').hidden = false; f.scrollIntoView(); return m.textContent = id + ' item ' + n + ': tire a foto.'; }
+        respostas.push({ n, r: 'N', obs, foto: arq });
+      }
+      const medicoes = [];
+      for (const [n, rot, fmt, obrig] of t.medicoes) {
+        const val = s.querySelector(`[data-med="${n}"]`).value.trim();
+        if (!val && obrig) { s.querySelector('.det').hidden = false; return m.textContent = id + ': preencha "' + rot + '".'; }
+        if (val) medicoes.push({ n, valor: val });
+      }
+      pontos.push({ idPonto: id, respostas, medicoes });
+    }
+    if (!pontos.length) return m.textContent = 'Responda os itens de pelo menos um ponto.';
+    $('s').disabled = true;
+    m.textContent = 'Salvando...';
+    try {
+      for (const p of pontos) for (const x of p.respostas) if (x.foto) x.foto = await comprimir(x.foto);
+      const d = { id: crypto.randomUUID(), modulo: 'pci', dataHora: new Date().toISOString(), idBombeiro: cfg.bombeiro,
+        tipo: t.tipo, tecnico, observacao: $('og').value.trim(), pontos };
+      await fila('readwrite', s => s.put(d));
+      await sincronizar();
+      const pendente = await fila('readonly', s => s.get(d.id));
+      resultadoPCI(t, pontos.map(p => ({ id: p.idPonto, ns: p.respostas.filter(x => x.r === 'N').map(x => x.n) })), !!pendente);
+    } catch (e) {
+      $('s').disabled = false;
+      m.textContent = 'Não foi possível salvar no aparelho: ' + (e.message || e);
+    }
+  };
+}
+
+function resultadoPCI(t, lista, pendente) {
+  const nome = id => (t.pontos.find(p => p[0] === id) || [id, id])[1];
+  const comN = lista.filter(x => x.ns.length);
+  v.innerHTML = `<h2>${esc(t.tipo)}</h2><p>${pendente ? 'Salvo no aparelho. Será enviado quando houver sinal.' : 'Enviado para a planilha.'}
+    ${lista.length} ponto(s) registrado(s).</p>` + (comN.length
+    ? `<div role="alert" class="alerta pare"><strong>Não conformidade (N): ação imediata, acionar a manutenção técnica.</strong>
+       ${comN.map(x => `<br>${esc(nome(x.id))} (${esc(x.id)}): item(ns) ${x.ns.join(', ')}`).join('')}</div>
+       ${comN.map(x => `<button class="main" data-mn="${esc(x.id)}">Enviar ${esc(x.id)} para manutenção</button>`).join('')}`
+    : '<p><strong>Tudo conforme.</strong></p>') +
+    (lista.length < t.pontos.length ? `<p class="vazio">Faltam ${t.pontos.length - lista.length} ponto(s) neste tipo. Você pode inspecioná-los depois.</p>` : '') +
+    '<button id="x">Menu</button>';
+  v.querySelectorAll('[data-mn]').forEach(b => b.onclick = () => {
+    const x = comN.find(y => y.id === b.dataset.mn);
+    formEnvio({ tipo: 'pci', id: x.id, motivo: 'Defeito', obs: t.tipo + ': item(ns) N ' + x.ns.join(', ') });
+  });
+  $('x').onclick = menu;
 }
