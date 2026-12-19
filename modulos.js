@@ -79,7 +79,7 @@ function formulario(modulo, escolhido) {
   };
 }
 
-const OPC_TIPO = ['Água', 'PQS BC', 'PQS ABC', 'CO2', 'Espuma', 'Classe K'];
+const OPC_TIPO = ['Água', 'PQS BC', 'PQS ABC', 'CO2', 'Espuma', 'Classe D', 'Classe K'];
 const CAD = {
   extintor: ['Extintor', true, [['ID_proprio', 'Prefixo (ABT) ou número próprio (ABT-12) - opcional', 't?'], ['Numero_cilindro', 'Nº do cilindro', 't?'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'], ['Setor', 'Setor', 't'],
     ['Local_exato', 'Local exato', 't'], ['Tipo', 'Tipo', OPC_TIPO], ['Capacidade', 'Capacidade (ex.: 6 kg)', 't'],
