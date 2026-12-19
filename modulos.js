@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-18-ne-re-2';
+const VERSAO_APP = '2026-12-19-checklist-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -10,15 +10,13 @@ const TELAS = {
     ['Gravidade', 'Gravidade', ['Baixa', 'Média', 'Alta']], ['Descricao', 'Descrição', 't'],
     ['Acao_tomada', 'Ação tomada', 't']]],
   estoque: ['Movimentar estoque', [['ID_item', 'Item', 'itens'],
-    ['Movimento', 'Movimento', ['Entrada', 'Saída']], ['Quantidade', 'Quantidade', 'n']]],
-  viatura: ['Checagem de viatura', [['ID_viatura', 'Viatura', 'viaturas'], ['Km', 'Km atual', 'n'],
-    ['Condicao', 'Condição geral', C], ['Observacao', 'Observação', 't']]]
+    ['Movimento', 'Movimento', ['Entrada', 'Saída']], ['Quantidade', 'Quantidade', 'n']]]
 };
 
 function menu() {
   v.innerHTML = '<button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
+    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button>' +
     '<button id="a">Atualizar e enviar</button><button id="g">Configurações</button>' +
     `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
@@ -31,6 +29,7 @@ function menu() {
         if (r) abrirResolvido(r); else { aviso = 'Código não encontrado: ' + t; estado(); }
       });
       else if (k === 'cad') telaCadastros();
+      else if (k === 'chk') telaChecklist();
       else if (k === 'mnt') telaManutencao();
       else if (k === 'qr') location.href = 'qr.html';
       else formulario(k);
@@ -90,6 +89,7 @@ const CAD = {
     ['Tipo', 'Tipo', ['1', '2', '3', '4', '5']], ['Diametro_pol', 'Diâmetro (pol)', ['1 1/2', '2 1/2']],
     ['Comprimento_m', 'Comprimento (m)', 'n'], ['Proximo_teste', 'Próximo teste hidrostático', 'd']]],
   viatura: ['Viatura', true, [['ID_proprio', 'Prefixo (ABT) ou número próprio (ABT-12) - opcional', 't?'], ['Placa', 'Placa', 't'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'], ['Modelo', 'Modelo', 't'],
+    ['Setor', 'Setor (ex.: Enfermaria, SEG / Bombeiros)', 't?'], ['Tipo_checklist', 'Tipo de checklist', ['Ambulância', 'Caminhão AB']],
     ['Km_atual', 'Km atual', 'n'], ['Proxima_revisao', 'Próxima revisão', 'd?']]],
   item: ['Item de estoque', false, [['Item', 'Item', 't'], ['Unidade', 'Unidade (un, cx...)', 't'],
     ['Estoque_minimo', 'Estoque mínimo', 'n']]],
@@ -246,7 +246,11 @@ function resolverCodigo(raw) {
   if ((cad.viaturas || []).some(m => m[0] === id)) return { tipo: 'viatura', id };
   return null;
 }
-function abrirResolvido(r) { r.tipo === 'ext' ? inspecao(r.ext) : formulario(r.tipo, r.id); }
+function abrirResolvido(r) {
+  if (r.tipo === 'ext') inspecao(r.ext);
+  else if (r.tipo === 'viatura') checklistViatura(r.id);
+  else formulario(r.tipo, r.id);
+}
 
 const MOTIVOS_MNT = ['Vencimento da recarga', 'Teste hidrostático', 'Defeito', 'Mau funcionamento',
   'Reprovado na pesagem', 'Dano ou vazamento', 'Outro'];
@@ -276,12 +280,12 @@ async function enviarOnline(acao, dados, m, botao) {
   }
 }
 
-function formEnvio() {
+function formEnvio(pre) {
   const cad = get('cad', {}), res = cad.reservas || {};
   const eq = { extintor: get('ext', []).map(e => [e.ID, e.ID + ', ' + e.Setor + ', ' + e.Local_exato]),
-    mangueira: cad.mangueiras || [] };
+    mangueira: cad.mangueiras || [], viatura: cad.viaturas || [] };
   v.innerHTML = `<h2>Enviar para manutenção</h2>
-  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option></select></label>
+  <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option></select></label>
   <label>Equipamento<select id="eqp"></select></label>
   <label>Motivo<select id="mo">${opcoes(MOTIVOS_MNT.map(x => [x, x]))}</select></label>
   <label>Fornecedor ou destino<input id="fo"></label>
@@ -296,6 +300,11 @@ function formEnvio() {
   };
   $('tp').onchange = montar;
   montar();
+  if (pre) {
+    $('tp').value = pre.tipo; montar();
+    $('eqp').value = pre.id; $('mo').value = pre.motivo || '';
+    if (pre.obs) $('ob').value = pre.obs;
+  }
   $('x').onclick = telaManutencao;
   $('s').onclick = async () => {
     const m = $('m');
@@ -331,4 +340,109 @@ function formRetorno() {
     m.textContent = 'Retorno registrado.';
     sincronizar();
   };
+}
+
+
+// ---------- Checklist diário das viaturas ----------
+function acaoDe(d) {
+  if (d.modulo === 'checklist_viatura') return 'checklist';
+  return d.modulo ? 'registrar' : 'peso' in d ? 'pesar' : 'inspecionar';
+}
+
+function telaChecklist() {
+  const cad = get('cad', {}), tipos = cad.viatura_tipo || {}, itens = cad.checklist || {};
+  const lista = (cad.viaturas || []).filter(([id]) => tipos[id] && (itens[tipos[id]] || []).length);
+  if (!(cad.capacidades || {}).checklist) {
+    aviso = 'O servidor ainda não tem o checklist. Publique a nova versão do Apps Script e use Atualizar e enviar.'; return estado();
+  }
+  v.innerHTML = '<h2>Checklist diário da viatura</h2>' + (lista.length
+    ? lista.map(([id, t]) => `<button class="main" data-v="${esc(id)}">${esc(t)} (${esc(tipos[id])})</button>`).join('')
+    : '<p>Nenhuma viatura pronta. Em Cadastros, informe o tipo de checklist da viatura, ou preencha Tipo_checklist na planilha, e use Atualizar e enviar.</p>') +
+    '<button id="x">Menu</button>';
+  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => checklistViatura(b.dataset.v));
+  $('x').onclick = menu;
+}
+
+function checklistViatura(idViatura) {
+  const cad = get('cad', {}), tipo = (cad.viatura_tipo || {})[idViatura], itens = (cad.checklist || {})[tipo] || [];
+  if (!tipo || !itens.length) { aviso = 'Viatura sem checklist configurado: ' + idViatura; return estado(); }
+  const nome = ((cad.viaturas || []).find(x => x[0] === idViatura) || [idViatura, idViatura])[1];
+  const resp = {};
+  v.innerHTML = `<h2>${esc(nome)}</h2><p><small>${esc(tipo)}. Itens com PARE: se irregulares, o equipamento deve ir IMEDIATAMENTE para manutenção.</small></p>
+  <p id="prog" role="status"></p>` + itens.map(([n, desc, grupo]) => `
+  <fieldset data-n="${n}" style="margin:8px 0;padding:8px;border:2px solid ${grupo === 'PARE' ? '#9b1c28' : '#7b879c'};border-radius:8px">
+    <legend>${n}${grupo === 'PARE' ? ' <strong style="color:#9b1c28">PARE</strong>' : ''}</legend>
+    <div>${esc(desc)}</div>
+    <button type="button" data-r="R">Regular</button> <button type="button" data-r="I">Irregular</button>
+    <div class="det" hidden>
+      <label>O que está errado<textarea rows="2" maxlength="300"></textarea></label>
+      <label>Foto (obrigatória)<input type="file" accept="image/*" capture="environment"></label>
+    </div></fieldset>`).join('') +
+    `<button type="button" id="todos">Marcar os que faltam como Regular</button>
+    <label>Observação geral (opcional)<textarea id="og" rows="2" maxlength="300"></textarea></label>
+    <p id="m" role="alert"></p><button class="main" id="s">Salvar checklist</button><button id="x">Voltar</button>`;
+  const pintar = f => {
+    const r = resp[f.dataset.n];
+    f.querySelectorAll('[data-r]').forEach(b => {
+      const on = b.dataset.r === r;
+      b.style.fontWeight = on ? '700' : '400';
+      b.style.background = on ? (r === 'I' ? '#f4b6b6' : '#cfe8d2') : '';
+    });
+    f.querySelector('.det').hidden = r !== 'I';
+  };
+  const progresso = () => $('prog').textContent = Object.keys(resp).length + ' de ' + itens.length + ' itens respondidos';
+  v.querySelectorAll('fieldset').forEach(f => f.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+    resp[f.dataset.n] = b.dataset.r; pintar(f); progresso();
+  }));
+  $('todos').onclick = () => {
+    v.querySelectorAll('fieldset').forEach(f => { if (!resp[f.dataset.n]) { resp[f.dataset.n] = 'R'; pintar(f); } });
+    progresso();
+  };
+  progresso();
+  $('x').onclick = telaChecklist;
+  $('s').onclick = async () => {
+    const m = $('m'), respostas = [];
+    for (const [n, desc, grupo] of itens) {
+      const r = resp[n], f = v.querySelector(`fieldset[data-n="${n}"]`);
+      if (!r) { f.scrollIntoView(); return m.textContent = 'Responda o item ' + n + '.'; }
+      if (r === 'R') { respostas.push({ n, r }); continue; }
+      const obs = f.querySelector('textarea').value.trim(), arq = f.querySelector('input').files[0];
+      if (!obs) { f.scrollIntoView(); return m.textContent = 'Item ' + n + ': descreva o problema.'; }
+      if (!arq) { f.scrollIntoView(); return m.textContent = 'Item ' + n + ': tire a foto.'; }
+      respostas.push({ n, r, obs, foto: arq });
+    }
+    $('s').disabled = true;
+    m.textContent = 'Salvando...';
+    const irregulares = respostas.filter(x => x.r === 'I').map(x => x.n);
+    const pare = irregulares.filter(n => (itens.find(i => i[0] === n) || [])[2] === 'PARE');
+    try {
+      for (const x of respostas) if (x.foto) x.foto = await comprimir(x.foto);
+      const d = { id: crypto.randomUUID(), modulo: 'checklist_viatura', dataHora: new Date().toISOString(),
+        idViatura, idBombeiro: cfg.bombeiro, respostas, observacao: $('og').value.trim() };
+      await fila('readwrite', s => s.put(d));
+      await sincronizar();
+      const pendente = await fila('readonly', s => s.get(d.id));
+      resultadoChecklist(idViatura, nome, irregulares, pare, !!pendente);
+    } catch (e) {
+      $('s').disabled = false;
+      m.textContent = 'Não foi possível salvar no aparelho: ' + (e.message || e);
+    }
+  };
+}
+
+function resultadoChecklist(idViatura, nome, irregulares, pare, pendente) {
+  const envio = pendente ? 'Salvo no aparelho. Será enviado quando houver sinal.' : 'Enviado para a planilha.';
+  v.innerHTML = `<h2>${esc(nome)}</h2><p>${envio}</p>` + (pare.length
+    ? `<div role="alert" style="background:#fde4e6;border:3px solid #9b1c28;padding:12px;border-radius:8px">
+        <strong>PARE: item(ns) ${pare.join(', ')} irregular(es).</strong><br>
+        Encaminhe a viatura IMEDIATAMENTE para manutenção e avise o líder.</div>
+       <button class="main" id="mn">Enviar a viatura para manutenção agora</button>`
+    : irregulares.length
+      ? `<div role="alert" style="background:#fff3cd;border:3px solid #c9a227;padding:12px;border-radius:8px">
+          <strong>ATENÇÃO: item(ns) ${irregulares.join(', ')} irregular(es).</strong><br>
+          Comunique ao líder e encaminhe para manutenção na primeira oportunidade.</div>`
+      : '<p><strong>Tudo regular.</strong></p>') + '<button id="x">Menu</button>';
+  if (pare.length) $('mn').onclick = () => formEnvio({ tipo: 'viatura', id: idViatura, motivo: 'Defeito',
+    obs: 'Checklist diário: item(ns) PARE ' + pare.join(', ') });
+  $('x').onclick = menu;
 }
