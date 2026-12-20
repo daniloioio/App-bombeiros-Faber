@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-locais-1';
+const VERSAO_APP = '2026-12-20-locais-2';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],

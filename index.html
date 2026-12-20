@@ -32,7 +32,7 @@ fieldset{border:2px solid var(--line);border-radius:10px;margin:10px 0;padding:1
 .q{background:var(--card);border-radius:10px;padding:10px;margin-bottom:10px}.q div{display:flex;gap:6px;margin-top:6px}.q button{margin:0;font-size:.85rem}
 .q button[aria-pressed=true]{background:#1f7a4a;border-color:#1f7a4a;color:#fff}
 .q button.nc[aria-pressed=true]{background:var(--red);border-color:var(--red)}
-</style></head><body>
+.topo{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 4px}.linha3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.linha3 button{margin:8px 0;padding:10px 4px;font-size:.9rem}#busca{width:100%;box-sizing:border-box}</style></head><body>
 <header><b>Brigada Faber-Castell</b><div id="status" role="status"></div></header>
 <main id="v"></main>
 <script src="modulos.js"></script>
@@ -118,15 +118,25 @@ function config(){
 }
 function lista(){
   const ext=get('ext',[]);
-  v.innerHTML='<div id="lista"></div><button class="main" id="qr">Ler QR Code pela câmera</button><button id="a">Atualizar e enviar</button><button id="g">Configurações</button><button id="mn">Menu</button>';
-  $('mn').onclick=menu;
-  $('lista').innerHTML=ext.map((e,i)=>{
-    const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
-    const [c,t]=isNaN(n)?['#8a99b8','Sem data de validade']:n<0?['#ff5a67','Vencido']:n<=30?['#ffc83d','Vence em '+n+' dias']:['#2fbf71','Em dia'];
-    return `<button class="item" data-i="${i}">${esc(e.ID)}, ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${t}</button>`;
-  }).join('')||'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>';
-  v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
-  $('a').onclick=sincronizar;$('g').onclick=config;$('qr').onclick=lerQr;
+  v.innerHTML=`<div class="topo"><button class="main" id="qr">Ler QR Code pela câmera</button>
+  <div class="linha3"><button id="a">Atualizar e enviar</button><button id="g">Configurações</button><button id="mn">Menu</button></div>
+  <input id="busca" type="search" placeholder="Buscar extintor (número, setor ou local)" autocomplete="off"></div><p id="cont" role="status"></p><div id="lista"></div>`;
+  $('mn').onclick=menu;$('a').onclick=sincronizar;$('g').onclick=config;$('qr').onclick=lerQr;
+  const norm=t=>String(t??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const LIM=40;
+  const desenhar=()=>{
+    const q=norm($('busca').value.trim());
+    const todos=ext.map((e,i)=>[e,i]).filter(([e])=>!q||norm(e.ID+' '+e.Setor+' '+e.Local_exato+' '+(e.ID_proprio||'')+' '+(e.Numero_cilindro||'')).includes(q));
+    const mostrar=q?todos.slice(0,200):todos.slice(0,LIM);
+    $('cont').textContent=todos.length?(mostrar.length<todos.length?'Mostrando '+mostrar.length+' de '+todos.length+'. Use a busca para achar o extintor.':todos.length+' extintor(es)'):'';
+    $('lista').innerHTML=mostrar.map(([e,i])=>{
+      const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
+      const [c,t]=isNaN(n)?['#8a99b8','Sem data de validade']:n<0?['#ff5a67','Vencido']:n<=30?['#ffc83d','Vence em '+n+' dias']:['#2fbf71','Em dia'];
+      return `<button class="item" data-i="${i}">${esc(e.ID)}, ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${t}</button>`;
+    }).join('')||(ext.length?'<p>Nenhum extintor encontrado.</p>':'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>');
+    v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
+  };
+  $('busca').oninput=desenhar;desenhar();
 }
 async function lerQr(){
   if(!navigator.mediaDevices?.getUserMedia){
