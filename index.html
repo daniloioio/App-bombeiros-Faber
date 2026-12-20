@@ -132,7 +132,7 @@ function lista(){
     $('lista').innerHTML=mostrar.map(([e,i])=>{
       const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
       const [c,t]=isNaN(n)?['#8a99b8','Sem data de validade']:n<0?['#ff5a67','Vencido']:n<=30?['#ffc83d','Vence em '+n+' dias']:['#2fbf71','Em dia'];
-      return `<button class="item" data-i="${i}">${esc(e.ID)}, ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${t}</button>`;
+      return `<button class="item" data-i="${i}"><b>Nº ${esc(numeroDe(e))}</b> · ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${esc((e.Tipo||'')+' '+(e.Capacidade||''))}. ${t}</button>`;
     }).join('')||(ext.length?'<p>Nenhum extintor encontrado.</p>':'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>');
     v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
   };
@@ -207,19 +207,30 @@ function pesagem(e){
     tela.textContent=texto+(pendente?' Aguardando envio.':' Enviado para a planilha.');
   };
 }
+const numeroDe=e=>{const p=String(e.ID_proprio||'').trim();return p&&p.toUpperCase()!=='S/N'?p:String(e.ID)};
 function inspecao(e,loc){
   const r={};let pos=null;
-  v.innerHTML=(loc?`<h2>${esc(loc.nome)}</h2><p>Extintor ${esc(e.ID)}. ${esc(e.Tipo)} ${esc(e.Capacidade)}. ${esc(e.Local_exato)}</p><p id="gps" role="status">Obtendo sua localização...</p>`:`<h2>${esc(e.ID)}: ${esc(e.Local_exato)}</h2><p>${esc(e.Tipo)} ${esc(e.Capacidade)}</p>`)+
+  const bc=((get('cad',{}).bombeiros||[]).find(b=>b[0]===cfg.bombeiro)||[])[1]||'';
+  const exigido=loc&&loc.tipo?(loc.tipo+' '+(loc.cap||'')).trim():'';
+  const desvio=loc&&loc.tipo&&!atendeExigencia(loc.tipo,loc.cap,e);
+  v.innerHTML=`<h2>Extintor nº ${esc(numeroDe(e))}</h2>
+  <section class="cartao" id="cab"><p><b>${esc((e.Tipo||'')+' '+(e.Capacidade||''))}</b> · ID ${esc(e.ID)}</p>
+  <p>${esc(e.Setor)}${e.Setor&&e.Local_exato?' · ':''}${esc(e.Local_exato)}</p>
+  ${loc?`<p>Local: <b>${esc(loc.nome)}</b> (${esc(loc.id)})${loc.ref?'. '+esc(loc.ref):''}</p>`:''}
+  ${exigido?`<p>Exigido neste local: <b>${esc(exigido)}</b> (definido pela Segurança do trabalho)</p>`:''}
+  <p>Inspetor: <b>${esc(bc||cfg.bombeiro)}</b>${bc?' ('+esc(cfg.bombeiro)+')':''}</p>
+  ${loc?'<p id="gps" role="status">Obtendo sua localização...</p>':''}</section>
+  ${desvio?`<div role="alert" class="alerta atencao">ATENÇÃO: este local exige ${esc(exigido)}, mas o extintor vinculado é ${esc((e.Tipo||'')+' '+(e.Capacidade||''))}. Não troque por conta própria. A inspeção será marcada "NÃO ATENDE" e a Segurança do trabalho deve ser avisada.</div>`:''}`+
   Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
   `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
   v.querySelectorAll('[data-k] button').forEach(b=>b.onclick=()=>{const g=b.parentNode;r[g.dataset.k]=b.textContent;[...g.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});
   if(String(e.Tipo).normalize('NFKD').replace(/\s/g,'').toUpperCase()==='CO2'){
     const b=document.createElement('button');b.textContent='Pesar este CO2';b.onclick=()=>pesagem(e);
-    v.querySelector('h2').after(b);
+    $('cab').after(b);
   }
   $('x').onclick=lista;
-  if(loc)capturarPosicao().then(p=>{pos=p;const g=$('gps');if(g)mostrarConferencia(g,p,loc)},er=>{const g=$('gps');if(g){g.textContent='Localização indisponível ('+er+'). A inspeção pode ser salva, mas ficará marcada sem localização.';g.style.color='#ffc83d'}});
+  if(loc)capturarPosicao().then(p=>{pos=p;const g=$('gps');if(g){mostrarConferencia(g,p,loc);if(loc.lat==null)ofertarPosicao(g,p,loc)}},er=>{const g=$('gps');if(g){g.textContent='Localização indisponível ('+er+'). A inspeção pode ser salva, mas ficará marcada sem localização.';g.style.color='#ffc83d'}});
   $('s').onclick=async()=>{
     const arq=$('f').files[0];
     if(Object.keys(ITENS).some(k=>!r[k]))return $('m').textContent='Responda todos os itens.';

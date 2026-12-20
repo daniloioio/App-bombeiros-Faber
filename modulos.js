@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-locais-3';
+const VERSAO_APP = '2026-12-20-locais-4';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -81,7 +81,7 @@ function formulario(modulo, escolhido) {
 
 const OPC_TIPO = ['Água', 'PQS BC', 'PQS ABC', 'CO2', 'Espuma', 'Classe D', 'Classe K'];
 const CAD = {
-  extintor: ['Extintor', true, [['ID_proprio', 'Prefixo (ABT) ou número próprio (ABT-12) - opcional', 't?'], ['Numero_cilindro', 'Nº do cilindro', 't?'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'], ['Setor', 'Setor', 't'],
+  extintor: ['Extintor', true, [['ID_proprio', 'Nº do extintor (o número pintado no aparelho, ex.: 100 ou 63-A)', 't?'], ['Numero_cilindro', 'Nº do cilindro', 't?'], ['Codigo_etiqueta', 'Código da etiqueta/QR existente', 't?'], ['Setor', 'Setor', 't'],
     ['Local_exato', 'Local exato', 't'], ['Tipo', 'Tipo', OPC_TIPO], ['Capacidade', 'Capacidade (ex.: 6 kg)', 't'],
     ['Validade_recarga', 'Validade da recarga', 'd'],
     ['Ano_proximo_teste_hidrostatico', 'Ano do próximo teste hidrostático', 'n'],
@@ -303,15 +303,29 @@ function formEnvio(pre) {
   <label>Previsão de retorno (opcional)<input id="pv" type="date"></label>
   <label>Observação (opcional)<textarea id="ob" rows="2" maxlength="500"></textarea></label>
   <p id="m" role="alert"></p><button class="main" id="s">Registrar envio</button><button id="x">Voltar</button>`;
+  const reservas = () => {
+    let lista = res[$('tp').value] || [], aviso = '';
+    if ($('tp').value === 'extintor' && $('eqp').value) {
+      const e = acharExt($('eqp').value), L = (cad.locais || []).find(x => x[3] === $('eqp').value);
+      const exigT = L && L[7] ? L[7] : (e && e.Tipo), exigC = L && L[7] ? L[8] : (e && e.Capacidade);
+      if (exigT) {
+        lista = lista.filter(r => atendeExigencia(exigT, exigC, { Tipo: r[2], Capacidade: r[3] }));
+        aviso = 'Só aparecem reservas de ' + (exigT + ' ' + (exigC || '')).trim() + (L && L[7] ? ' (exigência do local)' : '') + '.';
+      }
+    }
+    $('rs').innerHTML = opcoes(lista, lista.length ? 'Sem reserva' : 'Sem reserva (nenhuma equivalente)');
+    $('rs').title = aviso;
+  };
   const montar = () => {
     $('eqp').innerHTML = opcoes(eq[$('tp').value]);
-    $('rs').innerHTML = opcoes(res[$('tp').value] || [], 'Sem reserva');
+    reservas();
   };
   $('tp').onchange = montar;
+  $('eqp').onchange = reservas;
   montar();
   if (pre) {
     $('tp').value = pre.tipo; montar();
-    $('eqp').value = pre.id; $('mo').value = pre.motivo || '';
+    $('eqp').value = pre.id; reservas(); $('mo').value = pre.motivo || '';
     if (pre.obs) $('ob').value = pre.obs;
   }
   $('x').onclick = telaManutencao;
@@ -797,7 +811,33 @@ function mostrarConferencia(el, p, loc) {
   if (d <= limite) { el.textContent = 'Localização confirmada: a ' + d + ' m do ponto cadastrado.'; el.style.color = '#2fbf71'; }
   else { el.textContent = 'ATENÇÃO: você está a ' + d + ' m do ponto cadastrado. Confirme se é o local certo. A inspeção será marcada "fora do local".'; el.style.color = '#ff5a67'; }
 }
-const localDe = L => ({ id: L[0], nome: L[1], setor: L[2], idExt: L[3], lat: L[4], lng: L[5], ref: L[6] });
+const localDe = L => ({ id: L[0], nome: L[1], setor: L[2], idExt: L[3], lat: L[4], lng: L[5], ref: L[6], tipo: L[7] || '', cap: L[8] || '' });
+
+// Carga de incêndio: o tipo e a capacidade do local são da engenharia de segurança. A brigada só instala equivalente.
+const normTipoEq = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
+const numCap = c => { const x = String(c || '').replace(',', '.').match(/\d+(\.\d+)?/); return x ? Number(x[0]) : null; };
+function atendeExigencia(tipo, cap, eq) {
+  const t = normTipoEq(tipo);
+  if (!t) return true;
+  if (t !== normTipoEq(eq.Tipo)) return false;
+  const c = numCap(cap);
+  return c === null ? true : c === numCap(eq.Capacidade);
+}
+
+// Local criado da lista de extintores nasce sem GPS: a primeira inspeção feita no ponto pode registrar a posição.
+function ofertarPosicao(el, p, loc) {
+  const b = document.createElement('button');
+  b.textContent = 'Registrar a posição deste local agora (estou no ponto do QR)';
+  el.after(b);
+  b.onclick = async () => {
+    const msg = document.createElement('p'); msg.setAttribute('role', 'alert'); b.after(msg);
+    const r = await enviarOnline('local', { op: 'posicao', id: loc.id, lat: p.lat, lng: p.lng, precisao: p.precisao }, msg, b);
+    if (!r) return;
+    loc.lat = p.lat; loc.lng = p.lng; b.remove(); msg.remove();
+    el.textContent = 'Posição do local registrada (±' + p.precisao + ' m).'; el.style.color = '#2fbf71';
+    sincronizar();
+  };
+}
 
 function abrirLocal(L) {
   const loc = localDe(L), e = get('ext', []).find(x => String(x.ID) === loc.idExt);
@@ -819,24 +859,40 @@ function telaLocais() {
     $('x').onclick = telaCadastros; return;
   }
   const ls = cad.locais || [];
-  v.innerHTML = '<h2>Locais com QR</h2><button class="main" id="n">Novo local</button>' + (ls.length
-    ? ls.map(L => { const l = localDe(L); return `<section class="cartao"><h3>${esc(l.nome)}</h3><small>${esc(l.id)}${l.setor ? ' · ' + esc(l.setor) : ''}</small>
-      <p>Extintor: ${l.idExt ? esc(l.idExt) : '<b>nenhum</b>'}<br>Posição: ${l.lat != null ? 'registrada' : '<b>sem coordenadas</b>'}</p>
+  const norm = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const exts = get('ext', []), semGps = ls.filter(L => L[4] == null).length;
+  v.innerHTML = `<h2>Locais com QR</h2><button class="main" id="n">Novo local</button>
+  <input id="busca" type="search" placeholder="Buscar local (nome, setor, número do extintor)" autocomplete="off">
+  <p id="cont" role="status"></p><div id="ls"></div><p><a id="todas" href="#">Etiquetas QR dos locais da busca</a></p><button id="x">Voltar</button>`;
+  $('n').onclick = formNovoLocal; $('x').onclick = telaCadastros;
+  const LIM = 30;
+  const desenhar = () => {
+    const q = norm($('busca').value.trim());
+    const todos = ls.filter(L => { const e = exts.find(x => String(x.ID) === L[3]) || {};
+      return !q || norm(L[0] + ' ' + L[1] + ' ' + L[2] + ' ' + L[3] + ' ' + (e.ID_proprio || '')).includes(q); });
+    const mostrar = todos.slice(0, q ? 100 : LIM);
+    $('cont').textContent = ls.length ? (mostrar.length < todos.length ? 'Mostrando ' + mostrar.length + ' de ' + todos.length + '. Use a busca. ' : todos.length + ' local(is). ') +
+      (semGps ? semGps + ' ainda sem posição GPS (registre na primeira inspeção no local).' : '') : '';
+    $('ls').innerHTML = mostrar.map(L => { const l = localDe(L), e = exts.find(x => String(x.ID) === l.idExt);
+      return `<section class="cartao"><h3>${esc(l.nome)}</h3><small>${esc(l.id)}${l.setor ? ' · ' + esc(l.setor) : ''}</small>
+      <p>Extintor: ${l.idExt ? '<b>nº ' + esc(e ? numeroDe(e) : l.idExt) + '</b> (' + esc(l.idExt) + ')' : '<b>nenhum</b>'}<br>
+      ${l.tipo ? 'Exigido: <b>' + esc((l.tipo + ' ' + l.cap).trim()) + '</b> (Segurança do trabalho)<br>' : ''}Posição: ${l.lat != null ? 'registrada' : '<b>sem coordenadas</b>'}</p>
       <button data-a="ins" data-i="${esc(l.id)}">Inspecionar</button> <button data-a="vin" data-i="${esc(l.id)}">Trocar extintor</button>
       <button data-a="pos" data-i="${esc(l.id)}">Atualizar posição (estou no local)</button>
-      <a href="qr.html?ids=${encodeURIComponent(l.id)}"><button type="button">Etiqueta QR</button></a></section>`; }).join('')
-    : '<p class="vazio">Nenhum local cadastrado.</p>');
-  v.innerHTML += '<p><a href="qr.html?ids=' + encodeURIComponent(ls.map(x => x[0]).join(',')) + '">Etiquetas QR de todos os locais</a></p><button id="x">Voltar</button>';
-  $('n').onclick = formNovoLocal; $('x').onclick = telaCadastros;
-  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-    const L = ls.find(x => x[0] === b.dataset.i);
-    if (b.dataset.a === 'ins') abrirLocal(L); else if (b.dataset.a === 'vin') formVincularLocal(L); else atualizarPosicao(L);
-  });
+      <a href="qr.html?ids=${encodeURIComponent(l.id)}"><button type="button">Etiqueta QR</button></a></section>`; }).join('') ||
+      (ls.length ? '<p class="vazio">Nenhum local encontrado.</p>' : '<p class="vazio">Nenhum local cadastrado. No Sheets: Brigada > Criar locais a partir dos extintores.</p>');
+    $('todas').href = 'qr.html?ids=' + encodeURIComponent(todos.slice(0, 200).map(x => x[0]).join(','));
+    v.querySelectorAll('[data-a]').forEach(bt => bt.onclick = () => {
+      const L = ls.find(x => x[0] === bt.dataset.i);
+      if (bt.dataset.a === 'ins') abrirLocal(L); else if (bt.dataset.a === 'vin') formVincularLocal(L); else atualizarPosicao(L);
+    });
+  };
+  $('busca').oninput = desenhar; desenhar();
 }
 
 const acharExt = t => { const l = get('ext', []), u = String(t).trim().toUpperCase();
   return l.find(e => String(e.ID).toUpperCase() === u) || l.find(e => String(e.ID_proprio || '').trim().toUpperCase() === u && u !== 'S/N'); };
-const listaExt = () => '<datalist id="dl">' + get('ext', []).map(e => `<option value="${esc(e.ID_proprio || e.ID)}">${esc(e.ID)}, ${esc(e.Setor)}, ${esc(e.Local_exato)}</option>`).join('') + '</datalist>';
+const listaExt = (filtro) => '<datalist id="dl">' + get('ext', []).filter(e => !filtro || filtro(e)).map(e => `<option value="${esc(e.ID_proprio || e.ID)}">${esc(e.ID)}, ${esc(e.Setor)}, ${esc(e.Local_exato)}</option>`).join('') + '</datalist>';
 
 function formNovoLocal() {
   let pos = null;
@@ -877,14 +933,17 @@ function formNovoLocal() {
 
 function formVincularLocal(L) {
   const l = localDe(L);
+  const exig = (l.tipo + ' ' + l.cap).trim();
   v.innerHTML = `<h2>Trocar extintor: ${esc(l.nome)}</h2><p>Extintor atual: ${esc(l.idExt) || 'nenhum'}</p>
-  <label>Número do extintor que está no local agora<input id="ex" list="dl" autocomplete="off"></label>${listaExt()}
+  ${exig ? `<p>Este local exige <b>${esc(exig)}</b>, definido pela Segurança do trabalho. Só aparecem extintores equivalentes.</p>` : ''}
+  <label>Número do extintor que está no local agora<input id="ex" list="dl" autocomplete="off"></label>${listaExt(e => atendeExigencia(l.tipo, l.cap, e))}
   <label>Motivo<input id="mo" maxlength="80" placeholder="Ex.: troca por reserva"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Voltar</button>`;
   $('x').onclick = telaLocais;
   $('s').onclick = async () => {
     const ex = $('ex').value.trim().toUpperCase(), e = acharExt(ex);
     if (!e) return $('m').textContent = 'Extintor não encontrado na lista de extintores em serviço.';
+    if (!atendeExigencia(l.tipo, l.cap, e)) return $('m').textContent = 'Este local exige ' + exig + '. O extintor ' + e.ID + ' é ' + ((e.Tipo || '') + ' ' + (e.Capacidade || '')).trim() + '. Procure a Segurança do trabalho.';
     const r = await enviarOnline('local', { op: 'vincular', id: l.id, idExtintor: e.ID, motivo: $('mo').value.trim() }, $('m'), $('s'));
     if (!r) return;
     await sincronizar(); telaLocais();
