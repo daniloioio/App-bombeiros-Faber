@@ -33,7 +33,7 @@ fieldset{border:2px solid var(--line);border-radius:10px;margin:10px 0;padding:1
 .q button[aria-pressed=true]{background:#1f7a4a;border-color:#1f7a4a;color:#fff}
 .q button.nc[aria-pressed=true]{background:var(--red);border-color:var(--red)}
 .topo{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 4px}.linha3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.linha3 button{margin:8px 0;padding:10px 4px;font-size:.9rem}#busca{width:100%;box-sizing:border-box}</style></head><body>
-<header><b>Brigada Faber-Castell</b><div id="status" role="status"></div></header>
+<header><b>Brigada Faber-Castell</b><div id="status" role="status"></div><button id="descartar" hidden>Descartar registro recusado pelo servidor</button></header>
 <main id="v"></main>
 <script src="modulos.js"></script>
 <script>
@@ -52,8 +52,13 @@ async function api(corpo){
   const r=await fetch(cfg.url,{method:'POST',body:JSON.stringify({chave:cfg.chave,...corpo})});
   return r.json();
 }
+let recusadas=[];
 async function estado(){
   const n=(await fila('readonly',s=>s.getAll())).length;
+  const bd=$('descartar');if(bd){bd.hidden=!recusadas.length;bd.onclick=async()=>{
+    if(!confirm('Descartar '+recusadas.length+' registro(s) que o servidor recusou? Eles NÃO serão enviados. Refaça o registro corretamente depois.'))return;
+    for(const id of recusadas)await fila('readwrite',s=>s.delete(id));
+    recusadas=[];aviso='Registro recusado descartado.';await estado();}}
   $('status').textContent=(navigator.onLine?'Conectado':'Sem internet')+'. '+(n?n+' aguardando envio. ':'Nada pendente. ')+aviso;
 }
 async function sincronizar(){
@@ -62,6 +67,7 @@ async function sincronizar(){
   if(!navigator.onLine){ aviso='Sem internet. Inspeções permanecem salvas no aparelho.'; await estado(); return false; }
   enviando=true; aviso='Sincronizando com o servidor...'; await estado();
   let sucesso=true, recusa='';
+  recusadas=[];
   try{
     for(const d of await fila('readonly',s=>s.getAll())){
       const r=await api({acao:acaoDe(d),dados:d});
@@ -69,6 +75,7 @@ async function sincronizar(){
         await fila('readwrite',s=>s.delete(d.id));
       }else{
         sucesso=false;
+        if(r&&r.ok===false)recusadas.push(d.id);
         recusa='Servidor recusou '+(d.idExtintor||d.modulo)+': '+(r?.erro||'resposta sem confirmação')+'. ';
       }
     }
@@ -213,17 +220,32 @@ function inspecao(e,loc){
   const bc=((get('cad',{}).bombeiros||[]).find(b=>b[0]===cfg.bombeiro)||[])[1]||'';
   const exigido=loc&&loc.tipo?(loc.tipo+' '+(loc.cap||'')).trim():'';
   const desvio=loc&&loc.tipo&&!atendeExigencia(loc.tipo,loc.cap,e);
+  const venc=blocoVencido(e);
   v.innerHTML=`<h2>Extintor nº ${esc(numeroDe(e))}</h2>
-  <section class="cartao" id="cab"><p><b>${esc((e.Tipo||'')+' '+(e.Capacidade||''))}</b> · ID ${esc(e.ID)}</p>
+  <section class="cartao" id="cab"><p><b>${esc((e.Tipo||'')+' '+(e.Capacidade||''))}</b> · ID ${esc(e.ID)}${e.Numero_cilindro?' · Cilindro nº <b>'+esc(e.Numero_cilindro)+'</b>':''}</p>
   <p>${esc(e.Setor)}${e.Setor&&e.Local_exato?' · ':''}${esc(e.Local_exato)}</p>
   ${loc?`<p>Local: <b>${esc(loc.nome)}</b> (${esc(loc.id)})${loc.ref?'. '+esc(loc.ref):''}</p>`:''}
   ${exigido?`<p>Exigido neste local: <b>${esc(exigido)}</b> (definido pela Segurança do trabalho)</p>`:''}
   <p>Inspetor: <b>${esc(bc||cfg.bombeiro)}</b>${bc?' ('+esc(cfg.bombeiro)+')':''}</p>
   ${loc?'<p id="gps" role="status">Obtendo sua localização...</p>':''}</section>
+  <div id="avisos">${venc.html}</div>
   ${desvio?`<div role="alert" class="alerta atencao">ATENÇÃO: este local exige ${esc(exigido)}, mas o extintor vinculado é ${esc((e.Tipo||'')+' '+(e.Capacidade||''))}. Não troque por conta própria. A inspeção será marcada "NÃO ATENDE" e a Segurança do trabalho deve ser avisada.</div>`:''}`+
-  Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
+  `<div id="corpo">`+Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
   `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
-  <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button></div><button id="x">Voltar</button>`;
+  venc.ligar();
+  // Já inspecionado neste mês (no servidor ou pendente neste aparelho): avisa e pede confirmação para repetir
+  const mesmoMes=t=>{const a=new Date(t),b=new Date();return !isNaN(a)&&a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()};
+  fila('readonly',s=>s.getAll()).then(todas=>{
+    const pend=todas.filter(x=>x.idExtintor===e.ID&&mesmoMes(x.dataHora)).sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora)))[0];
+    const srv=e.Ultima_inspecao&&mesmoMes(e.Ultima_inspecao)?{q:e.Ultima_inspecao,n:e.Ultimo_inspetor||''}:null;
+    const j=pend&&(!srv||String(pend.dataHora)>String(srv.q))?{q:pend.dataHora,n:'este aparelho (ainda aguardando envio)'}:srv;
+    if(!j||!$('corpo'))return;
+    const quando=new Date(j.q).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    $('avisos').insertAdjacentHTML('beforeend',`<div role="alert" class="alerta atencao" id="ja"><b>JÁ INSPECIONADO neste mês:</b> em ${esc(quando)}${j.n?', por '+esc(j.n):''}. Não repita sem motivo.<br><button id="denovo">Inspecionar de novo mesmo assim</button></div>`);
+    $('corpo').hidden=true;
+    $('denovo').onclick=()=>{$('corpo').hidden=false;$('ja').remove()};
+  });
   v.querySelectorAll('[data-k] button').forEach(b=>b.onclick=()=>{const g=b.parentNode;r[g.dataset.k]=b.textContent;[...g.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});
   if(String(e.Tipo).normalize('NFKD').replace(/\s/g,'').toUpperCase()==='CO2'){
     const b=document.createElement('button');b.textContent='Pesar este CO2';b.onclick=()=>pesagem(e);

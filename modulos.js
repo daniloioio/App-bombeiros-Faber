@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-locais-4';
+const VERSAO_APP = '2026-12-20-locais-5';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -299,33 +299,57 @@ function formEnvio(pre) {
   <label>Motivo<select id="mo">${opcoes(MOTIVOS_MNT.map(x => [x, x]))}</select></label>
   <label>Fornecedor ou destino<input id="fo"></label>
   <label>Nº da OS ou nota (opcional)<input id="os"></label>
+  <div id="dv" hidden class="alerta atencao"><b>Não há reserva equivalente em estoque.</b> Só nesse caso é permitido instalar outra especificação.
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dvc" style="width:auto;margin:0"> Instalar mesmo assim outra especificação (desvio)</label></div>
   <label>Reserva instalada no lugar (opcional)<select id="rs"></select></label>
+  <p id="dvw" role="alert" class="alerta pare" hidden></p>
   <label>Previsão de retorno (opcional)<input id="pv" type="date"></label>
   <label>Observação (opcional)<textarea id="ob" rows="2" maxlength="500"></textarea></label>
   <p id="m" role="alert"></p><button class="main" id="s">Registrar envio</button><button id="x">Voltar</button>`;
   const reservas = () => {
-    let lista = res[$('tp').value] || [], aviso = '';
-    if ($('tp').value === 'extintor' && $('eqp').value) {
-      const e = acharExt($('eqp').value), L = (cad.locais || []).find(x => x[3] === $('eqp').value);
-      const exigT = L && L[7] ? L[7] : (e && e.Tipo), exigC = L && L[7] ? L[8] : (e && e.Capacidade);
-      if (exigT) {
-        lista = lista.filter(r => atendeExigencia(exigT, exigC, { Tipo: r[2], Capacidade: r[3] }));
-        aviso = 'Só aparecem reservas de ' + (exigT + ' ' + (exigC || '')).trim() + (L && L[7] ? ' (exigência do local)' : '') + '.';
+    const tp = $('tp').value;
+    let lista = res[tp] || [], aviso = '', semEquiv = false;
+    if (tp === 'extintor' && $('eqp').value) {
+      const e = acharExt($('eqp').value), [t, c] = e ? exigenciaDeExt(e) : ['', ''];
+      if (t) {
+        const eqv = r => atendeExigencia(t, c, { Tipo: r[2], Capacidade: r[3] }), valida = r => !dataVencida(r[4]);
+        const boas = lista.filter(r => eqv(r) && valida(r));
+        if (boas.length) { lista = boas; aviso = 'Só aparecem reservas de ' + (t + ' ' + c).trim() + ' com recarga em dia.'; }
+        else {
+          semEquiv = true;
+          lista = $('dvc').checked ? lista.map(r => [r[0], r[1] + (eqv(r) ? ' (recarga vencida)' : ' (ESPECIFICAÇÃO DIFERENTE: ' + (r[2] + ' ' + r[3]).trim() + ')'), r[2], r[3], r[4]])
+            .sort((x, y) => x[1].includes('(') - y[1].includes('(')) : [];
+          aviso = 'Sem reserva equivalente com recarga em dia: ' + (t + ' ' + c).trim() + '.';
+        }
       }
     }
-    $('rs').innerHTML = opcoes(lista, lista.length ? 'Sem reserva' : 'Sem reserva (nenhuma equivalente)');
+    $('dv').hidden = !semEquiv || !(res[tp] || []).length;
+    if (!semEquiv) $('dvc').checked = false;
+    $('rs').innerHTML = opcoes(lista, lista.length ? 'Sem reserva' : (semEquiv ? 'Sem reserva (nenhuma equivalente)' : 'Sem reserva'));
     $('rs').title = aviso;
+    avisoDesvio();
+  };
+  const avisoDesvio = () => {
+    const w = $('dvw'), e = $('tp').value === 'extintor' ? acharExt($('eqp').value) : null, r = ((res.extintor || []).find(x => x[0] === $('rs').value));
+    w.hidden = true;
+    if (!$('dvc').checked || !e || !r) return;
+    const [t, c] = exigenciaDeExt(e);
+    if (atendeExigencia(t, c, { Tipo: r[2], Capacidade: r[3] })) return;
+    w.hidden = false;
+    w.textContent = 'ATENÇÃO: você está FORA DA ESPECIFICAÇÃO. Este ponto exige ' + (t + ' ' + c).trim() + ' e você vai instalar ' + (r[2] + ' ' + r[3]).trim() +
+      '. Isso contraria a carga de incêndio definida pela engenharia de segurança. O desvio fica registrado em seu nome (' + cfg.bombeiro + ') e aparece no painel da Segurança do trabalho.';
   };
   const montar = () => {
     $('eqp').innerHTML = opcoes(eq[$('tp').value]);
     reservas();
   };
   $('tp').onchange = montar;
-  $('eqp').onchange = reservas;
+  $('eqp').onchange = reservas; $('dvc').onchange = reservas; $('rs').onchange = avisoDesvio;
   montar();
   if (pre) {
     $('tp').value = pre.tipo; montar();
     $('eqp').value = pre.id; reservas(); $('mo').value = pre.motivo || '';
+    if (pre.reserva) $('rs').value = pre.reserva;
     if (pre.obs) $('ob').value = pre.obs;
   }
   $('x').onclick = telaManutencao;
@@ -335,7 +359,7 @@ function formEnvio(pre) {
       return m.textContent = 'Escolha o equipamento, o motivo e informe o fornecedor.';
     }
     const r = await enviarOnline('manutencao', { tipo: $('tp').value, id: $('eqp').value, motivo: $('mo').value,
-      fornecedor: $('fo').value.trim(), os: $('os').value.trim(), reserva: $('rs').value,
+      fornecedor: $('fo').value.trim(), os: $('os').value.trim(), reserva: $('rs').value, foraEspecificacao: !$('dv').hidden && $('dvc').checked,
       previsao: $('pv').value, observacao: $('ob').value.trim() }, m, $('s'));
     if (!r) return;
     m.textContent = 'Registrado como ' + r.id + '. O equipamento saiu de serviço.';
@@ -748,6 +772,8 @@ function rodadaPCI(t) {
       for (const [n, rot, fmt, obrig] of t.medicoes) {
         const val = s.querySelector(`[data-med="${n}"]`).value.trim();
         if (!val && obrig) { s.querySelector('.det').hidden = false; return m.textContent = id + ': preencha "' + rot + '".'; }
+        const fm = s.querySelector(`[data-med="${n}"]`).dataset.fmt, F = FORMATOS_PCI_APP[fm];
+        if (val && F && !F[0].test(val)) { s.querySelector('.det').hidden = false; return m.textContent = id + ': "' + rot + '" deve ser ' + F[1] + '.'; }
         if (val) medicoes.push({ n, valor: val });
       }
       pontos.push({ idPonto: id, respostas, medicoes });
@@ -811,6 +837,12 @@ function mostrarConferencia(el, p, loc) {
   if (d <= limite) { el.textContent = 'Localização confirmada: a ' + d + ' m do ponto cadastrado.'; el.style.color = '#2fbf71'; }
   else { el.textContent = 'ATENÇÃO: você está a ' + d + ' m do ponto cadastrado. Confirme se é o local certo. A inspeção será marcada "fora do local".'; el.style.color = '#ff5a67'; }
 }
+const FORMATOS_PCI_APP = {
+  hora: [/^([01]\d|2[0-3]):[0-5]\d$/, 'hora no formato HH:MM'],
+  duracao: [/^\d{1,3}:[0-5]\d$/, 'tempo no formato MM:SS (ex.: 00:45)'],
+  horimetro: [/^\d{1,7}(:[0-5]\d|[.,]\d{1,2})?$/, 'horímetro como HH:MM ou número'],
+  numero: [/^\d{1,7}([.,]\d{1,3})?$/, 'número'],
+  texto: [/^.{1,80}$/, 'texto de até 80 letras'] };
 const localDe = L => ({ id: L[0], nome: L[1], setor: L[2], idExt: L[3], lat: L[4], lng: L[5], ref: L[6], tipo: L[7] || '', cap: L[8] || '' });
 
 // Carga de incêndio: o tipo e a capacidade do local são da engenharia de segurança. A brigada só instala equivalente.
@@ -822,6 +854,33 @@ function atendeExigencia(tipo, cap, eq) {
   if (t !== normTipoEq(eq.Tipo)) return false;
   const c = numCap(cap);
   return c === null ? true : c === numCap(eq.Capacidade);
+}
+
+/** [tipo, capacidade] que vale para este extintor: a do local onde ele está ou a dele mesmo. */
+function exigenciaDeExt(e) {
+  const L = (get('cad', {}).locais || []).find(x => x[3] === String(e.ID));
+  return L && L[7] ? [L[7], L[8]] : [e.Tipo || '', e.Capacidade || ''];
+}
+const dataVencida = iso => { const d = new Date(iso); return !isNaN(d) && d < new Date(new Date().toDateString()); };
+const fmtData = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR'); };
+
+/** Extintor vencido (recarga ou teste hidrostático): o app procura reserva equivalente e oferece a substituição. */
+function blocoVencido(e) {
+  const motivos = [];
+  const dias = Math.ceil((new Date(e.Validade_recarga) - Date.now()) / 864e5);
+  if (!isNaN(dias) && dias < 0) motivos.push('a recarga venceu em ' + fmtData(e.Validade_recarga) + ' (há ' + (-dias) + ' dia(s))');
+  const th = Number(e.Ano_proximo_teste_hidrostatico);
+  if (th > 2000 && th < new Date().getFullYear()) motivos.push('o teste hidrostático era de ' + th);
+  if (!motivos.length) return { html: '', ligar() {} };
+  const [t, c] = exigenciaDeExt(e), exig = (t + ' ' + c).trim();
+  const equiv = ((get('cad', {}).reservas || {}).extintor || [])
+    .filter(r => atendeExigencia(t, c, { Tipo: r[2], Capacidade: r[3] }) && !dataVencida(r[4]));
+  const motivo = motivos[0].startsWith('a recarga') ? 'Vencimento da recarga' : 'Teste hidrostático';
+  const html = `<div role="alert" class="alerta pare" id="venc"><b>VENCIDO:</b> ${esc(motivos.join('; '))}.<br>` +
+    (equiv.length
+      ? `Reserva equivalente em estoque (${esc(exig)}): <b>${equiv.slice(0, 4).map(r => esc(r[0])).join(', ')}</b>.<br><button class="main" id="subst">Substituir agora por reserva equivalente</button>`
+      : `Não há reserva equivalente em estoque${exig ? ' (' + esc(exig) + ')' : ''}. Você pode instalar outra, mas isso foge da especificação definida pela Segurança do trabalho e ficará registrado como desvio em seu nome.<br><button id="subst">Enviar para manutenção / substituir</button>`) + '</div>';
+  return { html, ligar() { const b = $('subst'); if (b) b.onclick = () => formEnvio({ tipo: 'extintor', id: e.ID, motivo, reserva: equiv[0] && equiv[0][0] }); } };
 }
 
 // Local criado da lista de extintores nasce sem GPS: a primeira inspeção feita no ponto pode registrar a posição.

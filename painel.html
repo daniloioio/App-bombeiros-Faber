@@ -124,7 +124,7 @@ function vSituacao(){
     dados.viaturas.filter(v=>v.pare).forEach(v=>L.push(`<li><span class="tag" style="--c:#ff3b4a">!</span><span><b>${esc(v.id)}</b>: checklist com item PARE ${esc(v.pare)}</span></li>`));
     dados.usoAberto.filter(u=>u.defeito).forEach(u=>L.push(`<li><span class="tag" style="--c:#ff3b4a">!</span><span><b>${esc(u.viatura)}</b> voltou com defeito (${esc(u.id)}, ${esc(u.condutor)})</span></li>`));
     (dados.pciNcs||[]).forEach(n=>L.push(`<li><span class="tag" style="--c:#ff3b4a">P</span><span><b>${esc(n[1])}</b> ${esc(n[2])}, item ${esc(n[3])}. ${esc(n[4])} (${esc(n[0])})</span></li>`));
-    dados.mntAberta.forEach(x=>L.push(`<li><span class="tag" style="--c:#4ea1ff">M</span><span><b>${esc(x.equip)}</b> em manutenção desde ${esc(fdata(x.desde))}. ${esc(x.motivo)}${x.reserva?'. Reserva '+esc(x.reserva):''}</span></li>`));
+    dados.mntAberta.forEach(x=>L.push(`<li><span class="tag" style="--c:#4ea1ff">M</span><span><b>${esc(x.equip)}</b> em manutenção desde ${esc(fdata(x.desde))}. ${esc(x.motivo)}${x.reserva?'. Reserva '+esc(x.reserva):''}${x.desvio?' <b style="color:#ff5a67">FORA DA ESPECIFICAÇÃO (carga de incêndio).</b>':''}</span></li>`));
     dados.usoAberto.filter(u=>!u.defeito).forEach(u=>L.push(`<li><span class="tag" style="--c:#2ec4d6">U</span><span><b>${esc(u.viatura)}</b> ${esc(u.status)}. ${esc(u.condutor)} para ${esc(u.destino)} (${esc(u.id)})</span></li>`));
     dados.ocorrenciasRecentes.filter(o=>o.gravidade==='Alta').forEach(o=>L.push(`<li><span class="tag" style="--c:#ff3b4a">O</span><span>${esc(fdata(o.data))}. ${esc(o.tipo)}: ${esc(o.descricao)}</span></li>`));
     return L.slice(0,25);
