@@ -7,13 +7,14 @@ body{margin:0;padding:16px;font:16px system-ui,sans-serif;background:#fff;color:
 input,textarea,button{font:inherit;width:100%;max-width:32rem;box-sizing:border-box;padding:8px;margin:4px 0 12px;display:block}
 #folha{display:flex;flex-wrap:wrap;gap:4mm}
 .et{width:50mm;border:1px dashed #555;padding:4mm;text-align:center;break-inside:avoid}
-.et b{display:block;margin-bottom:2mm}.et img,.et canvas{width:40mm!important;height:40mm!important}
+.et b{display:block;margin-bottom:2mm;font-size:1.1em}.et small{display:block;font-size:.72em;line-height:1.2}.et canvas{display:none!important}.et img{width:40mm!important;height:40mm!important}
 @media print{#painel{display:none}body{padding:0}}
 </style></head><body>
 <div id="painel">
 <p><a href="./">Voltar ao app</a></p>
 <label>Endereço do app<input id="base" placeholder="https://usuario.github.io/brigada/"></label>
 <label>IDs dos extintores, mangueiras, viaturas ou locais LOC- (um por linha)<textarea id="ids" rows="8"></textarea></label>
+<label style="display:flex;gap:8px;align-items:center"><input id="prop" type="checkbox" checked style="width:auto;margin:0">QR pelo número próprio do extintor (ID próprio) e mostrar setor e local na etiqueta</label>
 <button id="g">Gerar etiquetas</button><button id="p">Imprimir</button><p id="m" role="alert"></p>
 </div>
 <div id="folha"></div>
@@ -27,19 +28,37 @@ try{
   const cad=lista('cad')||{};
   $('ids').value=pedido?pedido.split(',').join('\n'):[...(lista('ext')||[]).map(e=>e.ID),...(cad.mangueiras||[]).map(m=>m[0]),...(cad.viaturas||[]).map(m=>m[0]),...(cad.locais||[]).map(m=>m[0])].join('\n');
 }catch(e){}
-$('g').onclick=()=>{
+const lerLS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const proprioUtil=e=>{const p=String(e&&e.ID_proprio||'').trim();return p&&p.toUpperCase()!=='S/N'?p:''};
+let gerando=0;
+$('g').onclick=async()=>{
   const base=$('base').value.trim(), ids=[...new Set($('ids').value.split('\n').map(s=>s.trim().toUpperCase()).filter(Boolean))];
+  const meu=++gerando;
   $('folha').textContent='';
   if(!base.startsWith('https://')||!ids.length)return $('m').textContent='Informe o endereço do app (https) e ao menos um ID.';
   if(typeof QRCode==='undefined')return $('m').textContent='Sem internet: o gerador de QR não carregou.';
-  $('m').textContent=ids.length+' etiquetas geradas. Teste uma antes de imprimir todas.';
-  for(const id of ids){
-    const et=document.createElement('div'),t=document.createElement('b'),q=document.createElement('div'),url=new URL(base);
-    let cadLS={};try{cadLS=JSON.parse(localStorage.getItem('cad'))||{}}catch(e){}
-    const L=((cadLS.locais)||[]).find(x=>String(x[0]).toUpperCase()===id);
-    url.searchParams.set('id',id);et.className='et';t.textContent=L?id+' · '+L[1]:id;et.append(t,q);if(L){const s=document.createElement('small');s.textContent='Inspeção de 1º nível';et.append(s)}$('folha').append(et);
-    new QRCode(q,{text:url.href,width:400,height:400,correctLevel:QRCode.CorrectLevel.Q});
+  const ext=lerLS('ext')||[], cad=lerLS('cad')||{}, usar=$('prop').checked;
+  const porId=new Map(ext.map(e=>[String(e.ID).toUpperCase(),e]));
+  const porProprio=new Map(ext.map(e=>[proprioUtil(e).toUpperCase(),e]));
+  const itens=ids.map(id=>{
+    const L=(cad.locais||[]).find(x=>String(x[0]).toUpperCase()===id);
+    if(L){const e=porId.get(String(L[3]).toUpperCase());return{codigo:id,titulo:id+' · '+L[1],linhas:['Inspeção de 1º nível',e?('Extintor nº '+(proprioUtil(e)||e.ID)):'']}}
+    const e=porId.get(id)||porProprio.get(id);
+    if(e){const p=proprioUtil(e);return{codigo:usar&&p?p:String(e.ID),titulo:p?'Nº '+p:String(e.ID),linhas:[String(e.Setor||''),String(e.Local_exato||'')]}}
+    return{codigo:id,titulo:id,linhas:[]};
+  });
+  const cont=new Map();itens.forEach(x=>cont.set(x.codigo,(cont.get(x.codigo)||0)+1));
+  const repetidos=[...cont].filter(([,n])=>n>1).map(([c])=>c);
+  for(let k=0;k<itens.length;k++){
+    if(meu!==gerando)return;
+    const it=itens[k],et=document.createElement('div'),t=document.createElement('b'),q=document.createElement('div'),url=new URL(base);
+    url.searchParams.set('id',it.codigo);et.className='et';t.textContent=it.titulo;et.append(t,q);
+    it.linhas.filter(Boolean).forEach(l=>{const s=document.createElement('small');s.textContent=l;et.append(s)});
+    $('folha').append(et);
+    new QRCode(q,{text:url.href,width:256,height:256,correctLevel:QRCode.CorrectLevel.M});
+    if(k%8===7){$('m').textContent='Gerando '+(k+1)+' de '+itens.length+'...';await new Promise(r=>setTimeout(r,0))}
   }
+  $('m').textContent=itens.length+' etiquetas geradas. Teste uma antes de imprimir todas.'+(repetidos.length?' ATENÇÃO: códigos repetidos: '+repetidos.slice(0,5).join(', ')+'.':'');
 };
 $('p').onclick=()=>print();
 </script></body></html>

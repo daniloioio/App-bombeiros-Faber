@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-locais-2';
+const VERSAO_APP = '2026-12-20-locais-3';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -244,7 +244,9 @@ function resolverCodigo(raw) {
   const alvo = c.toUpperCase(), cad = get('cad', {});
   const achado = (cad.codigos || []).find(x => String(x[0]).toUpperCase() === alvo || String(x[0]).toUpperCase() === String(raw).trim().toUpperCase());
   const id = achado ? achado[1] : alvo;
-  const e = get('ext', []).find(x => String(x.ID).toUpperCase() === id);
+  const lista = get('ext', []);
+  const e = lista.find(x => String(x.ID).toUpperCase() === id) ||
+    lista.find(x => { const p = String(x.ID_proprio || '').trim().toUpperCase(); return p && p !== 'S/N' && p === alvo; });
   if (e) return { tipo: 'ext', ext: e };
   if ((cad.mangueiras || []).some(m => m[0] === id)) return { tipo: 'mangueira', id };
   if ((cad.viaturas || []).some(m => m[0] === id)) return { tipo: 'viatura', id };
@@ -832,7 +834,9 @@ function telaLocais() {
   });
 }
 
-const listaExt = () => '<datalist id="dl">' + get('ext', []).map(e => `<option value="${esc(e.ID)}">${esc(e.Setor)}, ${esc(e.Local_exato)}</option>`).join('') + '</datalist>';
+const acharExt = t => { const l = get('ext', []), u = String(t).trim().toUpperCase();
+  return l.find(e => String(e.ID).toUpperCase() === u) || l.find(e => String(e.ID_proprio || '').trim().toUpperCase() === u && u !== 'S/N'); };
+const listaExt = () => '<datalist id="dl">' + get('ext', []).map(e => `<option value="${esc(e.ID_proprio || e.ID)}">${esc(e.ID)}, ${esc(e.Setor)}, ${esc(e.Local_exato)}</option>`).join('') + '</datalist>';
 
 function formNovoLocal() {
   let pos = null;
@@ -858,10 +862,10 @@ function formNovoLocal() {
     const m = $('m'), nome = $('nm').value.trim(), ex = $('ex').value.trim().toUpperCase();
     if (!nome) return m.textContent = 'Informe o nome do local.';
     if (!ex) return m.textContent = 'Informe o número do extintor.';
-    if (!get('ext', []).some(e => String(e.ID).toUpperCase() === ex)) return m.textContent = 'Extintor não encontrado na lista (ou fora de serviço). Atualize e tente de novo.';
+    if (!acharExt(ex)) return m.textContent = 'Extintor não encontrado na lista (ou fora de serviço). Atualize e tente de novo.';
     if (!pos) return m.textContent = 'Capture a localização no ponto do QR.';
     const r = await enviarOnline('local', { op: 'cadastrar', nome, setor: $('st').value.trim(), referencia: $('rf').value.trim(),
-      idExtintor: get('ext', []).find(e => String(e.ID).toUpperCase() === ex).ID, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, m, $('s'));
+      idExtintor: acharExt(ex).ID, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, m, $('s'));
     if (!r) return;
     await sincronizar();
     v.innerHTML = `<h2>Local ${esc(r.id)} cadastrado</h2><p>Imprima a etiqueta QR e cole no local. Ela vale para o local: se o extintor for trocado, o QR continua o mesmo.</p>
@@ -879,7 +883,7 @@ function formVincularLocal(L) {
   <p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Voltar</button>`;
   $('x').onclick = telaLocais;
   $('s').onclick = async () => {
-    const ex = $('ex').value.trim().toUpperCase(), e = get('ext', []).find(x => String(x.ID).toUpperCase() === ex);
+    const ex = $('ex').value.trim().toUpperCase(), e = acharExt(ex);
     if (!e) return $('m').textContent = 'Extintor não encontrado na lista de extintores em serviço.';
     const r = await enviarOnline('local', { op: 'vincular', id: l.id, idExtintor: e.ID, motivo: $('mo').value.trim() }, $('m'), $('s'));
     if (!r) return;
