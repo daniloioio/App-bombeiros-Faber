@@ -1,4 +1,4 @@
-const CACHE = 'brigada-v15';
+const CACHE = 'brigada-v16';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'modulos.js', 'manifest.json', 'icone-192.png'])));
   self.skipWaiting();

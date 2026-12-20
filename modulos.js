@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-co2-1';
+const VERSAO_APP = '2026-12-20-validade-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -903,6 +903,32 @@ function blocoVencido(e) {
   if (th > 2000 && th < new Date().getFullYear()) motivos.push('o teste hidrostático era de ' + th);
   if (!motivos.length) return { html: '', ligar() {} };
   return blocoTroca(e, '<b>VENCIDO:</b> ' + esc(motivos.join('; ')) + '.', motivos[0].startsWith('a recarga') ? 'Vencimento da recarga' : 'Teste hidrostático');
+}
+
+/** Alterar a data de validade da carga: só com justificativa, que fica registrada com o nome de quem alterou. */
+function formValidade(e, voltar) {
+  const cap = (get('cad', {}).capacidades || {}).validade;
+  if (!cap) {
+    v.innerHTML = '<h2>Alterar validade</h2><p>O servidor ainda não tem este módulo. Publique a nova versão do Apps Script e toque em Atualizar e enviar.</p><button id="x">Voltar</button>';
+    $('x').onclick = voltar; return;
+  }
+  v.innerHTML = `<h2>Alterar validade: extintor nº ${esc(numeroDe(e))}</h2>
+  <p>${esc((e.Tipo || '') + ' ' + (e.Capacidade || ''))} · ${esc(e.Local_exato)}<br>Validade atual: <b>${esc(fmtData(e.Validade_recarga)) || 'sem data'}</b></p>
+  <label>Nova data de validade<input id="nd" type="date"></label>
+  <label>Motivo da alteração (obrigatório)<textarea id="mt" rows="3" maxlength="300" placeholder="Ex.: recarga feita em 12/12/2026, nota fiscal 1234"></textarea></label>
+  <p>A alteração fica registrada: seu nome, data e hora, validade anterior, validade nova e o motivo.</p>
+  <p id="m" role="alert"></p><button class="main" id="s">Registrar alteração</button><button id="x">Voltar</button>`;
+  $('x').onclick = voltar;
+  $('s').onclick = async () => {
+    const m = $('m'), nd = $('nd').value, mt = $('mt').value.trim().replace(/\s+/g, ' ');
+    if (!nd) return m.textContent = 'Informe a nova data de validade.';
+    if (mt.length < 10) return m.textContent = 'Justifique o motivo (mínimo de 10 letras).';
+    const r = await enviarOnline('validade', { idExtintor: e.ID, novaValidade: nd, motivo: mt }, m, $('s'));
+    if (!r) return;
+    await sincronizar();
+    v.innerHTML = `<h2>Validade alterada</h2><p>Extintor nº ${esc(numeroDe(e))}: ${esc(dmyIso(r.anterior || '')) || 'sem data'} → <b>${esc(dmyIso(r.nova))}</b>.<br>Registrado em seu nome, com o motivo informado.</p><button class="main" id="ok">Continuar</button>`;
+    $('ok').onclick = lista;
+  };
 }
 
 // Local criado da lista de extintores nasce sem GPS: a primeira inspeção feita no ponto pode registrar a posição.

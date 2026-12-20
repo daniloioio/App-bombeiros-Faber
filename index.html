@@ -193,7 +193,8 @@ function pesagem(e){
   v.innerHTML=`<h2>Pesagem ${esc(e.ID)}</h2><p>Vazio ${kg(vazio)}. Cheio ${kg(cheio)}. Carga ${kg(cheio-vazio)}.${e.Validade_recarga?' Validade da carga: <b>'+esc(fmtData(e.Validade_recarga))+'</b>.':''}</p>
   <label>Peso da balança (kg)<input id="p" inputmode="decimal" autocomplete="off"></label>
   <p id="res" role="status" style="font-size:1.2rem;font-weight:700"></p><p id="val" role="status"></p><div id="troca"></div>
-  <button class="main" id="s" disabled>Salvar pesagem</button><button id="x">Voltar</button>`;
+  <button class="main" id="s" disabled>Salvar pesagem</button><button type="button" id="altval">Alterar data de validade (com justificativa)</button><button id="x">Voltar</button>`;
+  $('altval').onclick=()=>formValidade(e,()=>pesagem(e));
   const avaliar=()=>{
     const peso=num($('p').value), nominal=cheio-vazio, medida=peso-vazio;
     if(!(peso>0))return null;
@@ -252,12 +253,14 @@ function inspecao(e,loc){
   ${exigido?`<p>Exigido neste local: <b>${esc(exigido)}</b> (definido pela Segurança do trabalho)</p>`:''}
   <p>Inspetor: <b>${esc(bc||cfg.bombeiro)}</b>${bc?' ('+esc(cfg.bombeiro)+')':''}</p>
   ${loc?'<p id="gps" role="status">Obtendo sua localização...</p>':''}</section>
+  <button type="button" id="altval">Alterar data de validade (com justificativa)</button>
   <div id="avisos">${venc.html}</div>
   ${desvio?`<div role="alert" class="alerta atencao">ATENÇÃO: este local exige ${esc(exigido)}, mas o extintor vinculado é ${esc((e.Tipo||'')+' '+(e.Capacidade||''))}. Não troque por conta própria. A inspeção será marcada "NÃO ATENDE" e a Segurança do trabalho deve ser avisada.</div>`:''}`+
   `<div id="corpo">`+Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
   `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button></div><button id="x">Voltar</button>`;
   venc.ligar();
+  $('altval').onclick=()=>formValidade(e,()=>inspecao(e,loc));
   // Já inspecionado neste mês (no servidor ou pendente neste aparelho): avisa e pede confirmação para repetir
   const mesmoMes=t=>{const a=new Date(t),b=new Date();return !isNaN(a)&&a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()};
   fila('readonly',s=>s.getAll()).then(todas=>{
