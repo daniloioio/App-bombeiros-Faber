@@ -13,7 +13,7 @@ input,textarea,button{font:inherit;width:100%;max-width:32rem;box-sizing:border-
 <div id="painel">
 <p><a href="./">Voltar ao app</a></p>
 <label>Endereço do app<input id="base" placeholder="https://usuario.github.io/brigada/"></label>
-<label>IDs dos extintores (um por linha)<textarea id="ids" rows="8"></textarea></label>
+<label>IDs dos extintores, mangueiras, viaturas ou locais LOC- (um por linha)<textarea id="ids" rows="8"></textarea></label>
 <button id="g">Gerar etiquetas</button><button id="p">Imprimir</button><p id="m" role="alert"></p>
 </div>
 <div id="folha"></div>
@@ -25,7 +25,7 @@ try{
   const pedido=new URLSearchParams(location.search).get('ids');
   const lista=x=>{try{return JSON.parse(localStorage.getItem(x))}catch(e){return null}};
   const cad=lista('cad')||{};
-  $('ids').value=pedido?pedido.split(',').join('\n'):[...(lista('ext')||[]).map(e=>e.ID),...(cad.mangueiras||[]).map(m=>m[0]),...(cad.viaturas||[]).map(m=>m[0])].join('\n');
+  $('ids').value=pedido?pedido.split(',').join('\n'):[...(lista('ext')||[]).map(e=>e.ID),...(cad.mangueiras||[]).map(m=>m[0]),...(cad.viaturas||[]).map(m=>m[0]),...(cad.locais||[]).map(m=>m[0])].join('\n');
 }catch(e){}
 $('g').onclick=()=>{
   const base=$('base').value.trim(), ids=[...new Set($('ids').value.split('\n').map(s=>s.trim().toUpperCase()).filter(Boolean))];
@@ -35,7 +35,8 @@ $('g').onclick=()=>{
   $('m').textContent=ids.length+' etiquetas geradas. Teste uma antes de imprimir todas.';
   for(const id of ids){
     const et=document.createElement('div'),t=document.createElement('b'),q=document.createElement('div'),url=new URL(base);
-    url.searchParams.set('id',id);et.className='et';t.textContent=id;et.append(t,q);$('folha').append(et);
+    const L=((lista('cad')||{}).locais||[]).find(x=>String(x[0]).toUpperCase()===id);
+    url.searchParams.set('id',id);et.className='et';t.textContent=L?id+' · '+L[1]:id;et.append(t,q);if(L){const s=document.createElement('small');s.textContent='Inspeção de 1º nível';et.append(s)}$('folha').append(et);
     new QRCode(q,{text:url.href,width:400,height:400,correctLevel:QRCode.CorrectLevel.Q});
   }
 };

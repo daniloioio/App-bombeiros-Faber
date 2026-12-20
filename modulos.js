@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-19-pci-1';
+const VERSAO_APP = '2026-12-20-locais-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -102,8 +102,8 @@ function telaCadastros() {
   v.innerHTML = '<h2>Cadastros</h2>' + Object.entries(CAD).map(([k, c]) =>
     `<button class="main" data-c="${k}">Novo: ${c[0]}</button>`).join('') +
     '<button class="main" data-c="usuario">Novo: Usuário do controle de uso</button><button data-c="pin">Redefinir PIN de usuário</button>' +
-    '<button data-c="vincular">Vincular etiqueta/QR existente</button><button id="x">Menu</button>';
-  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => ({ vincular: telaVincular, usuario: formUsuario, pin: formRedefinirPin }[b.dataset.c] ||
+    '<button class="main" data-c="locais">Locais com QR (inspeção de 1º nível)</button><button data-c="vincular">Vincular etiqueta/QR existente</button><button id="x">Menu</button>';
+  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => ({ vincular: telaVincular, usuario: formUsuario, pin: formRedefinirPin, locais: telaLocais }[b.dataset.c] ||
     (() => formCadastro(b.dataset.c)))());
   $('x').onclick = menu;
 }
@@ -248,10 +248,13 @@ function resolverCodigo(raw) {
   if (e) return { tipo: 'ext', ext: e };
   if ((cad.mangueiras || []).some(m => m[0] === id)) return { tipo: 'mangueira', id };
   if ((cad.viaturas || []).some(m => m[0] === id)) return { tipo: 'viatura', id };
+  const L = (cad.locais || []).find(x => String(x[0]).toUpperCase() === alvo);
+  if (L) return { tipo: 'local', loc: L };
   return null;
 }
 function abrirResolvido(r) {
   if (r.tipo === 'ext') inspecao(r.ext);
+  else if (r.tipo === 'local') abrirLocal(r.loc);
   else if (r.tipo === 'viatura') checklistViatura(r.id);
   else formulario(r.tipo, r.id);
 }
@@ -767,4 +770,132 @@ function resultadoPCI(t, lista, pendente) {
     formEnvio({ tipo: 'pci', id: x.id, motivo: 'Defeito', obs: t.tipo + ': item(ns) N ' + x.ns.join(', ') });
   });
   $('x').onclick = menu;
+}
+
+
+// ---------- Locais com QR fixo + geolocalização ----------
+const RAIO_LOCAL_M = 100;
+function capturarPosicao() {
+  return new Promise((ok, erro) => {
+    if (!navigator.geolocation) return erro('o aparelho não tem GPS');
+    navigator.geolocation.getCurrentPosition(
+      p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy || 0) }),
+      e => erro(e.code === 1 ? 'permissão de localização negada' : e.code === 3 ? 'demorou demais' : 'sem sinal de GPS'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+}
+function distM(a, b, c, d) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+}
+function mostrarConferencia(el, p, loc) {
+  if (loc.lat == null || loc.lng == null) { el.textContent = 'Este local ainda não tem coordenadas cadastradas.'; el.style.color = '#ffc83d'; return; }
+  const d = distM(p.lat, p.lng, loc.lat, loc.lng), limite = Math.max(RAIO_LOCAL_M, p.precisao);
+  if (d <= limite) { el.textContent = 'Localização confirmada: a ' + d + ' m do ponto cadastrado.'; el.style.color = '#2fbf71'; }
+  else { el.textContent = 'ATENÇÃO: você está a ' + d + ' m do ponto cadastrado. Confirme se é o local certo. A inspeção será marcada "fora do local".'; el.style.color = '#ff5a67'; }
+}
+const localDe = L => ({ id: L[0], nome: L[1], setor: L[2], idExt: L[3], lat: L[4], lng: L[5], ref: L[6] });
+
+function abrirLocal(L) {
+  const loc = localDe(L), e = get('ext', []).find(x => String(x.ID) === loc.idExt);
+  if (e) return inspecao(e, loc);
+  v.innerHTML = `<h2>${esc(loc.nome)}</h2>` + (loc.idExt
+    ? `<div role="alert" class="alerta atencao">O extintor ${esc(loc.idExt)} deste local não está em serviço (ou a lista do aparelho está desatualizada). Toque em Atualizar e enviar. Se ele foi trocado, vincule o extintor que está no local agora.</div>`
+    : '<div role="alert" class="alerta atencao">Este local ainda não tem extintor vinculado.</div>') +
+    '<button class="main" id="vl">Vincular extintor a este local</button><button id="at">Atualizar e enviar</button><button id="x">Menu</button>';
+  $('vl').onclick = () => formVincularLocal(L);
+  $('at').onclick = async () => { await sincronizar(); const n = (get('cad', {}).locais || []).find(x => x[0] === loc.id); abrirLocal(n || L); };
+  $('x').onclick = menu;
+}
+
+function telaLocais() {
+  const cad = get('cad', {});
+  if (!(cad.capacidades || {}).local) {
+    v.innerHTML = '<h2>Locais com QR</h2><p>O servidor ainda não tem este módulo. Publique a nova versão do Apps Script, rode Brigada > Configurar locais com QR e toque em Atualizar e enviar.</p><button class="main" id="a">Atualizar e enviar</button><button id="x">Voltar</button>';
+    $('a').onclick = async () => { await sincronizar(); telaLocais(); };
+    $('x').onclick = telaCadastros; return;
+  }
+  const ls = cad.locais || [];
+  v.innerHTML = '<h2>Locais com QR</h2><button class="main" id="n">Novo local</button>' + (ls.length
+    ? ls.map(L => { const l = localDe(L); return `<section class="cartao"><h3>${esc(l.nome)}</h3><small>${esc(l.id)}${l.setor ? ' · ' + esc(l.setor) : ''}</small>
+      <p>Extintor: ${l.idExt ? esc(l.idExt) : '<b>nenhum</b>'}<br>Posição: ${l.lat != null ? 'registrada' : '<b>sem coordenadas</b>'}</p>
+      <button data-a="ins" data-i="${esc(l.id)}">Inspecionar</button> <button data-a="vin" data-i="${esc(l.id)}">Trocar extintor</button>
+      <button data-a="pos" data-i="${esc(l.id)}">Atualizar posição (estou no local)</button>
+      <a href="qr.html?ids=${encodeURIComponent(l.id)}"><button type="button">Etiqueta QR</button></a></section>`; }).join('')
+    : '<p class="vazio">Nenhum local cadastrado.</p>');
+  v.innerHTML += '<p><a href="qr.html?ids=' + encodeURIComponent(ls.map(x => x[0]).join(',')) + '">Etiquetas QR de todos os locais</a></p><button id="x">Voltar</button>';
+  $('n').onclick = formNovoLocal; $('x').onclick = telaCadastros;
+  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    const L = ls.find(x => x[0] === b.dataset.i);
+    if (b.dataset.a === 'ins') abrirLocal(L); else if (b.dataset.a === 'vin') formVincularLocal(L); else atualizarPosicao(L);
+  });
+}
+
+const listaExt = () => '<datalist id="dl">' + get('ext', []).map(e => `<option value="${esc(e.ID)}">${esc(e.Setor)}, ${esc(e.Local_exato)}</option>`).join('') + '</datalist>';
+
+function formNovoLocal() {
+  let pos = null;
+  v.innerHTML = `<h2>Novo local com QR</h2>
+  <label>Nome do local<input id="nm" maxlength="80" placeholder="Ex.: Corredor do almoxarifado"></label>
+  <label>Setor<input id="st" maxlength="60"></label>
+  <label>Referência (opcional)<input id="rf" maxlength="120" placeholder="Ex.: coluna C4, ao lado da porta"></label>
+  <label>Número do extintor deste local<input id="ex" list="dl" autocomplete="off" placeholder="Ex.: EXT-042"></label>${listaExt()}
+  <button class="main" id="gp">Capturar localização (fique no ponto do QR)</button>
+  <p id="pp" role="status">Localização ainda não capturada.</p>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar local</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaLocais;
+  $('gp').onclick = async () => {
+    $('pp').textContent = 'Obtendo localização, aguarde até 15 segundos...';
+    try {
+      pos = await capturarPosicao();
+      $('pp').textContent = 'Capturada: ' + pos.lat.toFixed(6) + ', ' + pos.lng.toFixed(6) + '. Precisão ±' + pos.precisao + ' m.' +
+        (pos.precisao > 50 ? ' Precisão baixa: se puder, vá para perto de uma janela ou área aberta e capture de novo.' : '');
+      $('pp').style.color = pos.precisao > 50 ? '#ffc83d' : '#2fbf71';
+    } catch (e) { pos = null; $('pp').textContent = 'Não foi possível: ' + e + '. Tente de novo.'; $('pp').style.color = '#ff5a67'; }
+  };
+  $('s').onclick = async () => {
+    const m = $('m'), nome = $('nm').value.trim(), ex = $('ex').value.trim().toUpperCase();
+    if (!nome) return m.textContent = 'Informe o nome do local.';
+    if (!ex) return m.textContent = 'Informe o número do extintor.';
+    if (!get('ext', []).some(e => String(e.ID).toUpperCase() === ex)) return m.textContent = 'Extintor não encontrado na lista (ou fora de serviço). Atualize e tente de novo.';
+    if (!pos) return m.textContent = 'Capture a localização no ponto do QR.';
+    const r = await enviarOnline('local', { op: 'cadastrar', nome, setor: $('st').value.trim(), referencia: $('rf').value.trim(),
+      idExtintor: get('ext', []).find(e => String(e.ID).toUpperCase() === ex).ID, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, m, $('s'));
+    if (!r) return;
+    await sincronizar();
+    v.innerHTML = `<h2>Local ${esc(r.id)} cadastrado</h2><p>Imprima a etiqueta QR e cole no local. Ela vale para o local: se o extintor for trocado, o QR continua o mesmo.</p>
+    <a href="qr.html?ids=${encodeURIComponent(r.id)}"><button class="main" type="button">Gerar etiqueta QR ${esc(r.id)}</button></a>
+    <button class="main" id="o">Cadastrar outro local</button><button id="x">Voltar</button>`;
+    $('o').onclick = formNovoLocal; $('x').onclick = telaLocais;
+  };
+}
+
+function formVincularLocal(L) {
+  const l = localDe(L);
+  v.innerHTML = `<h2>Trocar extintor: ${esc(l.nome)}</h2><p>Extintor atual: ${esc(l.idExt) || 'nenhum'}</p>
+  <label>Número do extintor que está no local agora<input id="ex" list="dl" autocomplete="off"></label>${listaExt()}
+  <label>Motivo<input id="mo" maxlength="80" placeholder="Ex.: troca por reserva"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaLocais;
+  $('s').onclick = async () => {
+    const ex = $('ex').value.trim().toUpperCase(), e = get('ext', []).find(x => String(x.ID).toUpperCase() === ex);
+    if (!e) return $('m').textContent = 'Extintor não encontrado na lista de extintores em serviço.';
+    const r = await enviarOnline('local', { op: 'vincular', id: l.id, idExtintor: e.ID, motivo: $('mo').value.trim() }, $('m'), $('s'));
+    if (!r) return;
+    await sincronizar(); telaLocais();
+  };
+}
+
+async function atualizarPosicao(L) {
+  const l = localDe(L);
+  v.innerHTML = `<h2>Atualizar posição</h2><p>${esc(l.nome)}. Fique no ponto exato do QR.</p><p id="pp" role="status">Obtendo localização...</p><p id="m" role="alert"></p><button class="main" id="s" disabled>Gravar esta posição</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaLocais;
+  let pos;
+  try { pos = await capturarPosicao(); $('pp').textContent = pos.lat.toFixed(6) + ', ' + pos.lng.toFixed(6) + '. Precisão ±' + pos.precisao + ' m.'; $('s').disabled = false; }
+  catch (e) { $('pp').textContent = 'Não foi possível: ' + e; return; }
+  $('s').onclick = async () => {
+    const r = await enviarOnline('local', { op: 'posicao', id: l.id, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, $('m'), $('s'));
+    if (!r) return; await sincronizar(); telaLocais();
+  };
 }

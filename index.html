@@ -106,7 +106,7 @@ function config(){
     const m=$('m');m.textContent='Testando...';
     try{
       const t=await (await fetch($('u').value.trim())).text();
-      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+', uso: '+j.uso+', PCI: '+j.pci+'.'}
+      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+', uso: '+j.uso+', PCI: '+j.pci+', locais: '+j.local+'.'}
       catch(e){m.textContent='O servidor devolveu uma página de erro, não a API: '+t.replace(/<[^>]*>/g,' ').trim().slice(0,160)}
     }catch(e){m.textContent='Sem resposta ('+e.message+'). Confira a URL, o acesso Qualquer pessoa e se algum arquivo .gs tem erro.'}
   };
@@ -197,9 +197,9 @@ function pesagem(e){
     tela.textContent=texto+(pendente?' Aguardando envio.':' Enviado para a planilha.');
   };
 }
-function inspecao(e){
-  const r={};
-  v.innerHTML=`<h2>${esc(e.ID)}: ${esc(e.Local_exato)}</h2><p>${esc(e.Tipo)} ${esc(e.Capacidade)}</p>`+
+function inspecao(e,loc){
+  const r={};let pos=null;
+  v.innerHTML=(loc?`<h2>${esc(loc.nome)}</h2><p>Extintor ${esc(e.ID)}. ${esc(e.Tipo)} ${esc(e.Capacidade)}. ${esc(e.Local_exato)}</p><p id="gps" role="status">Obtendo sua localização...</p>`:`<h2>${esc(e.ID)}: ${esc(e.Local_exato)}</h2><p>${esc(e.Tipo)} ${esc(e.Capacidade)}</p>`)+
   Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
   `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
@@ -209,13 +209,15 @@ function inspecao(e){
     v.querySelector('h2').after(b);
   }
   $('x').onclick=lista;
+  if(loc)capturarPosicao().then(p=>{pos=p;const g=$('gps');if(g)mostrarConferencia(g,p,loc)},er=>{const g=$('gps');if(g){g.textContent='Localização indisponível ('+er+'). A inspeção pode ser salva, mas ficará marcada sem localização.';g.style.color='#ffc83d'}});
   $('s').onclick=async()=>{
     const arq=$('f').files[0];
     if(Object.keys(ITENS).some(k=>!r[k]))return $('m').textContent='Responda todos os itens.';
     if(Object.values(r).includes('Não conforme')&&!arq)return $('m').textContent='Tire uma foto da não conformidade.';
     $('s').disabled=true;
+    let d;
     try{
-      const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,...r,observacao:$('o').value,foto:arq?await comprimir(arq):''};
+      d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,...r,observacao:$('o').value,foto:arq?await comprimir(arq):'',...(loc?{idLocal:loc.id,lat:pos?pos.lat:null,lng:pos?pos.lng:null,precisao:pos?pos.precisao:null}:{})};
       await fila('readwrite',s=>s.put(d));
     }catch(x){$('s').disabled=false;$('m').textContent='Não foi possível salvar no aparelho: '+(x.message||'erro desconhecido');return}
     const m=$('m');
