@@ -174,17 +174,18 @@ function vRelatorios(){
   const m=$('m'),h=new Date(),mes=String(h.getMonth()+1).padStart(2,'0')+'/'+h.getFullYear();
   m.innerHTML=`<div class="box" style="max-width:640px"><h3>Gerar PDF</h3><p>Os arquivos são salvos no Drive, na pasta <b>Brigada - Relatorios</b>. A geração leva de 20 a 60 segundos.</p>
   <label>Mês (MM/AAAA) <input id="ms" value="${mes}" maxlength="7" style="width:110px"></label>
-  <div class="ferr" style="margin-top:12px"><button class="p" id="g1">Relatório mensal</button><button id="g2">Folhas de checklist das viaturas</button></div>
+  <div class="ferr" style="margin-top:12px"><button class="p" id="g1">Relatório mensal</button><button id="g3">Inspeções de extintores (detalhado, sem repetidos)</button><button id="g2">Folhas de checklist das viaturas</button></div>
+  <label style="margin-top:10px">Setor, só para as inspeções de extintores (opcional) <input id="stf" maxlength="60" style="width:200px"></label>
   <div id="rs" role="status"></div><p class="vazio">Quem abrir o link precisa ter acesso à pasta no Drive. Compartilhe a pasta com a segurança do trabalho.</p></div>`;
   const gerar=async(op,b)=>{
     const mes=$('ms').value.trim();
     if(!/^(0[1-9]|1[0-2])\/\d{4}$/.test(mes))return $('rs').textContent='Use o formato MM/AAAA.';
     b.disabled=true;$('rs').textContent='Gerando, aguarde...';
-    try{const r=await api('painel',{op,mes});$('rs').innerHTML=r.links.length?r.links.map(l=>`<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a></p>`).join(''):'Nenhuma viatura com checklist configurado.'}
+    try{const r=await api('painel',{op,mes,setor:$('stf').value.trim()});$('rs').innerHTML=r.links.length?r.links.map(l=>`<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a></p>`).join(''):'Nenhuma viatura com checklist configurado.'}
     catch(e){$('rs').textContent='Não foi possível gerar: '+e.message}
     b.disabled=false;
   };
-  $('g1').onclick=()=>gerar('pdf_relatorio',$('g1'));$('g2').onclick=()=>gerar('pdf_folhas',$('g2'));
+  $('g1').onclick=()=>gerar('pdf_relatorio',$('g1'));$('g3').onclick=()=>gerar('pdf_inspecoes',$('g3'));$('g2').onclick=()=>gerar('pdf_folhas',$('g2'));
 }
 telaLogin();
 </script></body></html>
