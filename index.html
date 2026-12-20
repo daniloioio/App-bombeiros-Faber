@@ -190,19 +190,34 @@ function pesagem(e){
   const num=x=>Number(String(x??'').trim().replace(',','.')||NaN), kg=n=>n.toFixed(3).replace('.',',')+' kg';
   const vazio=num(e.Peso_vazio_kg), cheio=num(e.Peso_cheio_kg);
   if(!(vazio>0&&cheio>vazio)){aviso=e.ID+': cadastre peso vazio e cheio na planilha e atualize.';estado();return}
-  v.innerHTML=`<h2>Pesagem ${esc(e.ID)}</h2><p>Vazio ${kg(vazio)}. Cheio ${kg(cheio)}. Carga ${kg(cheio-vazio)}.</p>
+  v.innerHTML=`<h2>Pesagem ${esc(e.ID)}</h2><p>Vazio ${kg(vazio)}. Cheio ${kg(cheio)}. Carga ${kg(cheio-vazio)}.${e.Validade_recarga?' Validade da carga: <b>'+esc(fmtData(e.Validade_recarga))+'</b>.':''}</p>
   <label>Peso da balança (kg)<input id="p" inputmode="decimal" autocomplete="off"></label>
-  <p id="res" role="status" style="font-size:1.2rem;font-weight:700"></p><button class="main" id="s" disabled>Salvar pesagem</button><button id="x">Voltar</button>`;
-  $('p').oninput=()=>{
+  <p id="res" role="status" style="font-size:1.2rem;font-weight:700"></p><p id="val" role="status"></p><div id="troca"></div>
+  <button class="main" id="s" disabled>Salvar pesagem</button><button id="x">Voltar</button>`;
+  const avaliar=()=>{
     const peso=num($('p').value), nominal=cheio-vazio, medida=peso-vazio;
-    $('s').disabled=!(peso>0);
-    if(!(peso>0))return $('res').textContent='';
+    if(!(peso>0))return null;
     const pct=Math.round(Math.max(0,nominal-medida)/nominal*10000)/100;
-    const [t,c]=medida<0||peso>cheio+0.1?['VERIFICAR o peso digitado','#ffc83d']:pct>=10?['REPROVADO: retirar de uso','#ff5a67']:['APROVADO','#2fbf71'];
-    $('res').textContent=`${t}. CO2 medido ${kg(medida)}, perda ${String(pct).replace('.',',')}%.`;$('res').style.color=c;
+    const sus=medida<0||peso>cheio+0.1;
+    return {pct,medida,estado:sus?'VERIFICAR':pct>=10?'REPROVADO':'APROVADO'};
+  };
+  $('p').oninput=()=>{
+    const a=avaliar();$('s').disabled=!a;$('val').textContent='';
+    if(!a)return $('res').textContent='';
+    const [t,c]={VERIFICAR:['VERIFICAR o peso digitado','#ffc83d'],REPROVADO:['REPROVADO: troca do extintor','#ff5a67'],APROVADO:['APROVADO','#2fbf71']}[a.estado];
+    $('res').textContent=`${t}. CO2 medido ${kg(a.medida)}, perda ${String(a.pct).replace('.',',')}%.`;$('res').style.color=c;
+    if(a.estado!=='APROVADO')return;
+    const r=regraValidadePesagem(e.Validade_recarga,new Date());
+    $('val').textContent={
+      renovada:`A validade da carga será renovada por 1 ano ao salvar: ${dmyIso(r.anterior)} → ${dmyIso(r.nova||'')}.`,
+      atrasada:`Pesagem em atraso: a validade (${dmyIso(r.anterior||'')}) venceu há ${r.dias} dia(s) e NÃO será alterada. Providencie recarga ou troca.`,
+      cedo:`Faltam ${r.dias} dias para o vencimento (${dmyIso(r.anterior||'')}). A validade só é renovada em pesagem feita até ${JANELA_RENOVACAO_DIAS} dias antes do vencimento; nesta a data não muda.`,
+      sem_data:'Este extintor não tem data de validade na planilha: nada será alterado.'}[r.acao];
+    $('val').style.color=r.acao==='renovada'?'#2fbf71':'#ffc83d';
   };
   $('x').onclick=lista;
   $('s').onclick=async()=>{
+    const a=avaliar();
     $('s').disabled=true;
     const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,peso:num($('p').value)};
     try{await fila('readwrite',s=>s.put(d))}catch(x){$('s').disabled=false;$('res').textContent='Não foi possível salvar no aparelho.';return}
@@ -212,6 +227,15 @@ function pesagem(e){
     await sincronizar();
     const pendente=await fila('readonly',s=>s.get(d.id));
     tela.textContent=texto+(pendente?' Aguardando envio.':' Enviado para a planilha.');
+    if(a&&a.estado==='APROVADO'){
+      const r=regraValidadePesagem(e.Validade_recarga,new Date()), novo=get('ext',[]).find(x=>x.ID===e.ID);
+      if(r.acao==='renovada')$('val').textContent=pendente?'A validade será renovada quando o envio for concluído.':
+        (novo&&fmtData(novo.Validade_recarga)===dmyIso(r.nova)?'Validade da carga renovada: '+dmyIso(r.anterior)+' → '+dmyIso(r.nova)+'.':'Enviado. Atualize a lista para ver a nova validade.');
+    }
+    if(a&&a.estado==='REPROVADO'&&!pendente){
+      const b=blocoTroca(e,`<b>REPROVADO na pesagem</b> (perda de ${String(a.pct).replace('.',',')}%): o extintor precisa ser trocado.`,'Reprovado na pesagem');
+      $('troca').innerHTML=b.html;b.ligar();
+    }
   };
 }
 const numeroDe=e=>{const p=String(e.ID_proprio||'').trim();return p&&p.toUpperCase()!=='S/N'?p:String(e.ID)};

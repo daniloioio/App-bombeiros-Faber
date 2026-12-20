@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-locais-5';
+const VERSAO_APP = '2026-12-20-co2-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -862,7 +862,37 @@ function exigenciaDeExt(e) {
   return L && L[7] ? [L[7], L[8]] : [e.Tipo || '', e.Capacidade || ''];
 }
 const dataVencida = iso => { const d = new Date(iso); return !isNaN(d) && d < new Date(new Date().toDateString()); };
-const fmtData = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR'); };
+// Datas de validade vêm da planilha como meia-noite (GMT ou Brasília): o dia certo é o dia em UTC
+const fmtData = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'UTC' }); };
+
+// Pesagem de CO2 aprovada renova a validade por 1 ano, só até 60 dias antes do vencimento e nunca depois de vencida
+const JANELA_RENOVACAO_DIAS = 60;
+function regraValidadePesagem(validadeIso, quando) {
+  const d = new Date(validadeIso);
+  if (isNaN(d)) return { acao: 'sem_data' };
+  const v = d.toISOString().slice(0, 10), p2 = n => String(n).padStart(2, '0');
+  const h = quando.getFullYear() + '-' + p2(quando.getMonth() + 1) + '-' + p2(quando.getDate());
+  const num = t => { const [a, m, dd] = t.split('-').map(Number); return Date.UTC(a, m - 1, dd) / 864e5; };
+  const falta = num(v) - num(h);
+  if (falta < 0) return { acao: 'atrasada', anterior: v, dias: -falta };
+  if (falta > JANELA_RENOVACAO_DIAS) return { acao: 'cedo', anterior: v, dias: falta };
+  const [a, mm, dd] = v.split('-').map(Number), ult = (ano, mes) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const dn = dd === ult(a, mm) ? ult(a + 1, mm) : Math.min(dd, ult(a + 1, mm));
+  return { acao: 'renovada', anterior: v, nova: (a + 1) + '-' + p2(mm) + '-' + p2(dn), dias: falta };
+}
+const dmyIso = t => t.split('-').reverse().join('/');
+
+/** Procura reserva equivalente (mesmo tipo e capacidade, recarga em dia) e oferece a substituição. */
+function blocoTroca(e, intro, motivo) {
+  const [t, c] = exigenciaDeExt(e), exig = (t + ' ' + c).trim();
+  const equiv = ((get('cad', {}).reservas || {}).extintor || [])
+    .filter(r => atendeExigencia(t, c, { Tipo: r[2], Capacidade: r[3] }) && !dataVencida(r[4]));
+  const html = `<div role="alert" class="alerta pare" id="venc">${intro}<br>` +
+    (equiv.length
+      ? `Reserva equivalente em estoque (${esc(exig)}): <b>${equiv.slice(0, 4).map(r => esc(r[0])).join(', ')}</b>.<br><button class="main" id="subst">Substituir agora por reserva equivalente</button>`
+      : `Não há reserva equivalente em estoque${exig ? ' (' + esc(exig) + ')' : ''}. Você pode instalar outra, mas isso foge da especificação definida pela Segurança do trabalho e ficará registrado como desvio em seu nome.<br><button id="subst">Enviar para manutenção / substituir</button>`) + '</div>';
+  return { html, ligar() { const b = $('subst'); if (b) b.onclick = () => formEnvio({ tipo: 'extintor', id: e.ID, motivo, reserva: equiv[0] && equiv[0][0] }); } };
+}
 
 /** Extintor vencido (recarga ou teste hidrostático): o app procura reserva equivalente e oferece a substituição. */
 function blocoVencido(e) {
@@ -872,15 +902,7 @@ function blocoVencido(e) {
   const th = Number(e.Ano_proximo_teste_hidrostatico);
   if (th > 2000 && th < new Date().getFullYear()) motivos.push('o teste hidrostático era de ' + th);
   if (!motivos.length) return { html: '', ligar() {} };
-  const [t, c] = exigenciaDeExt(e), exig = (t + ' ' + c).trim();
-  const equiv = ((get('cad', {}).reservas || {}).extintor || [])
-    .filter(r => atendeExigencia(t, c, { Tipo: r[2], Capacidade: r[3] }) && !dataVencida(r[4]));
-  const motivo = motivos[0].startsWith('a recarga') ? 'Vencimento da recarga' : 'Teste hidrostático';
-  const html = `<div role="alert" class="alerta pare" id="venc"><b>VENCIDO:</b> ${esc(motivos.join('; '))}.<br>` +
-    (equiv.length
-      ? `Reserva equivalente em estoque (${esc(exig)}): <b>${equiv.slice(0, 4).map(r => esc(r[0])).join(', ')}</b>.<br><button class="main" id="subst">Substituir agora por reserva equivalente</button>`
-      : `Não há reserva equivalente em estoque${exig ? ' (' + esc(exig) + ')' : ''}. Você pode instalar outra, mas isso foge da especificação definida pela Segurança do trabalho e ficará registrado como desvio em seu nome.<br><button id="subst">Enviar para manutenção / substituir</button>`) + '</div>';
-  return { html, ligar() { const b = $('subst'); if (b) b.onclick = () => formEnvio({ tipo: 'extintor', id: e.ID, motivo, reserva: equiv[0] && equiv[0][0] }); } };
+  return blocoTroca(e, '<b>VENCIDO:</b> ' + esc(motivos.join('; ')) + '.', motivos[0].startsWith('a recarga') ? 'Vencimento da recarga' : 'Teste hidrostático');
 }
 
 // Local criado da lista de extintores nasce sem GPS: a primeira inspeção feita no ponto pode registrar a posição.
