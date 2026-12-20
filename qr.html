@@ -35,7 +35,8 @@ $('g').onclick=()=>{
   $('m').textContent=ids.length+' etiquetas geradas. Teste uma antes de imprimir todas.';
   for(const id of ids){
     const et=document.createElement('div'),t=document.createElement('b'),q=document.createElement('div'),url=new URL(base);
-    const L=((lista('cad')||{}).locais||[]).find(x=>String(x[0]).toUpperCase()===id);
+    let cadLS={};try{cadLS=JSON.parse(localStorage.getItem('cad'))||{}}catch(e){}
+    const L=((cadLS.locais)||[]).find(x=>String(x[0]).toUpperCase()===id);
     url.searchParams.set('id',id);et.className='et';t.textContent=L?id+' · '+L[1]:id;et.append(t,q);if(L){const s=document.createElement('small');s.textContent='Inspeção de 1º nível';et.append(s)}$('folha').append(et);
     new QRCode(q,{text:url.href,width:400,height:400,correctLevel:QRCode.CorrectLevel.Q});
   }
