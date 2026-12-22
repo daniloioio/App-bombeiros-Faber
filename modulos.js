@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-22-ocorrencias-1';
+const VERSAO_APP = '2026-12-22-ocorrencias-2';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -1143,6 +1143,10 @@ function validarOcApp(c, modelo) {
     }
     if (!c.Sintomas) return 'Descreva os sintomas';
     if (!c.Socorro.length) return 'Marque como foi o socorro';
+    if (c.Socorro.includes('Táxi')) {
+      if (!c.Local_saida_taxi) return 'Informe o local de saída do táxi';
+      if (!c.Destino_taxi) return 'Informe o destino do táxi';
+    }
     return '';
   };
   if (modelo === 'Animal') {
@@ -1179,6 +1183,15 @@ function msgOcorrencia(c, modelo) {
   return L.join('\n');
 }
 
+function msgTaxi(c) {
+  const agora = new Date(), nomes = Object.fromEntries(get('cad', {}).bombeiros || []), terc = c.Vinculo === 'Terceiro';
+  return ['*SOLICITAÇÃO DE TÁXI*', 'Nome do solicitante: ' + (nomes[cfg.bombeiro] || cfg.bombeiro),
+    'Passageiro: ' + c.Nome_pessoa + (terc ? ' (terceiro, ' + c.Empresa_contratante + ')' : ''), 'NE: ' + (terc ? '-' : c.Numero_NE),
+    'Setor: ' + c.Setor, 'Centro de custo: ' + (c.Centro_custo || '-'), 'Data do serviço: ' + agora.toLocaleDateString('pt-BR'),
+    'Horário: ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), 'Local de saída: ' + c.Local_saida_taxi,
+    'Destino: ' + c.Destino_taxi, 'Motivo da solicitação: ' + c.Categoria + ': ' + c.Sintomas].join('\n');
+}
+
 function telaOcorrencia() {
   const cad = get('cad', {}), oc = cad.ocorrencias || { categorias: [], contatosSetor: [], setores: [] };
   const cats = oc.categorias.map(([id, nome, modelo, resp, email, tel]) => ({ id, nome, modelo, resp, email, tel }))
@@ -1209,6 +1222,10 @@ function telaOcorrencia() {
       <label>Telefone do contratante (com DDD)<input id="oc_tel" inputmode="tel" maxlength="20"></label></div>
     <label>Sintomas<textarea id="oc_sint" rows="2" maxlength="500"></textarea></label>
     <fieldset id="oc_so"><legend>Socorro</legend>${SOCORROS_APP.map((s, i) => `<label style="display:flex;align-items:center;gap:12px;margin:8px 0;font-size:16px"><input type="checkbox" class="oc_so" style="width:24px;height:24px;flex:none;margin:0" value="${esc(s)}"><span>${esc(s)}</span></label>`).join('')}</fieldset>
+    <div id="oc_taxi" hidden><h3>Solicitação de táxi</h3>
+      <label>Local de saída<input id="oc_saida" maxlength="120"></label>
+      <label>Destino (hospital, clínica...)<input id="oc_dtx" maxlength="120"></label>
+      <p><small>O e-mail segue o formulário "Solicitação de táxi": solicitante, passageiro, NE, setor, centro de custo, data, horário, saída, destino e motivo.</small></p></div>
   </div>
   <label><span id="oc_ldesc">Descrição</span><textarea id="oc_desc" rows="3" maxlength="500"></textarea></label>
   <label>Ação tomada<textarea id="oc_acao" rows="2" maxlength="500"></textarea></label>
@@ -1234,6 +1251,8 @@ function telaOcorrencia() {
       : `<small>Setor sem responsável cadastrado. <a href="#" id="oc_ns">Cadastrar agora</a></small>`;
     if ($('oc_ns')) $('oc_ns').onclick = e => { e.preventDefault(); formContatoSetor(st); };
     const so = [...v.querySelectorAll('.oc_so:checked')].map(x => x.value);
+    $('oc_taxi').hidden = !so.includes('Táxi');
+    if (so.includes('Táxi') && !$('oc_saida').value) $('oc_saida').value = $('oc_setor').value.trim();
     if (!tocouGrav && (so.includes('SAMU') || $('oc_hac').value === 'Sim')) $('oc_grav').value = 'Alta';
   };
   ['oc_cat', 'oc_vin', 'oc_ani', 'oc_hac'].forEach(i => $(i).onchange = desenhar);
@@ -1254,8 +1273,9 @@ function telaOcorrencia() {
     const c = { Categoria: c0.nome, Setor: val('oc_setor'), Gravidade: $('oc_grav').value, Descricao: val('oc_desc'), Acao_tomada: val('oc_acao'),
       Animal: $('oc_ani').value, AnimalOutro: val('oc_aout'), Local_captura: val('oc_loc'), Houve_acidente: $('oc_hac').value, Destino_animal: val('oc_dest'),
       Vinculo: $('oc_vin').value, Nome_pessoa: val('oc_nome'), Numero_NE: val('oc_ne'), Centro_custo: val('oc_cc'), Empresa_contratante: val('oc_emp'),
-      Telefone_contratante: val('oc_tel'), Sintomas: val('oc_sint'), Socorro: [...v.querySelectorAll('.oc_so:checked')].map(x => x.value) };
+      Telefone_contratante: val('oc_tel'), Sintomas: val('oc_sint'), Local_saida_taxi: val('oc_saida'), Destino_taxi: val('oc_dtx'), Socorro: [...v.querySelectorAll('.oc_so:checked')].map(x => x.value) };
     if (!mostraPessoa()) Object.assign(c, { Vinculo: '', Nome_pessoa: '', Numero_NE: '', Centro_custo: '', Empresa_contratante: '', Telefone_contratante: '', Sintomas: '', Socorro: [] });
+    if (!c.Socorro.includes('Táxi')) { c.Local_saida_taxi = ''; c.Destino_taxi = ''; }
     const erro = validarOcApp(c, modelo());
     if (erro) return m.textContent = erro;
     $('s').disabled = true;
@@ -1277,23 +1297,28 @@ function resultadoOc(c, modelo, cat, sc, pendente) {
   const alvos = [];
   if (cat.resp) alvos.push([cat.resp, cat.tel, 'responsável pela categoria']);
   if (sc && sc[3]) alvos.push([sc[1] || sc[0], sc[3], 'responsável do setor ' + sc[0]]);
+  const taxi = ((get('cad', {}).ocorrencias || {}).taxi) || null, querTaxi = c.Socorro.includes('Táxi');
   v.innerHTML = `<h2>Ocorrência ${pendente ? 'salva no aparelho' : 'registrada'}</h2>
   <p>${pendente ? 'Sem confirmação do servidor ainda. Ela será enviada na próxima sincronização, e o e-mail sai nessa hora.' : 'O servidor registrou na planilha e enviou o e-mail aos responsáveis (confira a coluna Avisos).'}</p>
+  ${querTaxi ? (taxi ? `<h3>Táxi</h3><p>A solicitação seguiu por e-mail para ${esc(taxi[0])}.</p><a style="display:block;text-align:center;margin:6px 0;padding:14px;border-radius:12px;background:#1f9d55;color:#fff;text-decoration:none" target="_blank" rel="noopener noreferrer" href="${esc(linkWa(taxi[2], msgTaxi(c)))}">WhatsApp: solicitar táxi a ${esc(taxi[0])}</a>`
+    : '<h3>Táxi</h3><p>Ninguém está cadastrado para receber a solicitação de táxi. <a href="#" id="oc_ctx">Cadastrar responsável</a></p>') : ''}
   ${alvos.length ? '<h3>Avisar agora pelo WhatsApp</h3>' + alvos.map(([n, t, p]) => `<a class="main" style="display:block;text-align:center;margin:6px 0;padding:14px;border-radius:12px;background:#1f9d55;color:#fff;text-decoration:none" target="_blank" rel="noopener noreferrer" href="${esc(linkWa(t, msg))}">WhatsApp: ${esc(n)}</a><a style="display:block;text-align:center;margin:2px 0 10px" href="tel:+${soDig(t)}">Ligar para ${esc(n)} (${esc(p)})</a>`).join('')
     : '<p>Nenhum responsável cadastrado para avisar. Cadastre o contato do setor ou use uma categoria com responsável.</p>'}
   <button class="main" id="oc_novo">Nova ocorrência</button><button id="x">Menu</button>`;
   $('oc_novo').onclick = telaOcorrencia; $('x').onclick = menu;
+  if ($('oc_ctx')) $('oc_ctx').onclick = e => { e.preventDefault(); formCategoriaOc('Solicitação de táxi'); };
 }
 
-function formCategoriaOc() {
-  v.innerHTML = `<h2>Nova categoria de ocorrência</h2>
+function formCategoriaOc(fixa) {
+  v.innerHTML = `<h2>${fixa ? 'Responsável pelas solicitações de táxi' : 'Nova categoria de ocorrência'}</h2>
   <p><small>Só é criada com responsável, e-mail e telefone. Eles recebem o aviso de toda ocorrência dessa categoria.</small></p>
-  <label>Nome da categoria<input id="cn" maxlength="80"></label>
+  <label>Nome da categoria<input id="cn" maxlength="80" ${fixa ? `value="${esc(fixa)}" readonly` : ''}></label>
   <label>Formulário<select id="cm"><option value="">Escolha</option><option value="Geral">Geral (descrição e ação tomada)</option><option value="Clínico">Clínico ou acidente de trabalho (N.E, sintomas, socorro)</option><option value="Animal">Captura de animais e peçonhentos</option></select></label>
   <label>Responsável<input id="cr" maxlength="80"></label>
   <label>E-mail do responsável<input id="ce" type="email" maxlength="120" autocapitalize="none"></label>
   <label>Telefone / WhatsApp (com DDD)<input id="ct" inputmode="tel" maxlength="20"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Criar categoria</button><button id="x">Voltar</button>`;
+  if (fixa) $('cm').value = 'Geral';
   $('x').onclick = telaOcorrencia;
   $('s').onclick = async () => {
     const m = $('m');
