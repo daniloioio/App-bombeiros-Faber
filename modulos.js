@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-20-validade-1';
+const VERSAO_APP = '2026-12-22-ocorrencias-1';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -41,6 +41,7 @@ function menu() {
 }
 
 function formulario(modulo, escolhido) {
+  if (modulo === 'ocorrencia' && (get('cad', {}).capacidades || {}).ocorrencia) return telaOcorrencia();
   const [titulo, campos] = TELAS[modulo], cad = get('cad', {});
   v.innerHTML = `<h2>${titulo}</h2>` + campos.map(([nome, rotulo, tipo]) => {
     let controle;
@@ -203,27 +204,41 @@ function botaoCamera(idCampo) {
   campo.after(b);
 }
 
+/** Equipamento digitado em qualquer um dos seus números. Devolve [{id, rotulo}] (0, 1 ou vários). */
+function acharEquip(tp, texto) {
+  if (tp === 'extintor') return acharExtTodos(texto).map(o => ({ id: o.e.ID, rotulo: rotuloBusca(o, texto) }));
+  const u = normBusca(texto);
+  if (!u) return [];
+  const lista = (get('cad', {})[{ mangueira: 'mangueiras', viatura: 'viaturas', pci: 'pci_pontos' }[tp]]) || [];
+  const exato = lista.filter(([id]) => normBusca(id) === u);
+  const ach = exato.length ? exato : lista.filter(([, t]) => String(t).split(/,\s*/).some(p => normBusca(p) === u));
+  return ach.map(([id, t]) => ({ id, rotulo: t }));
+}
+
 function telaVincular() {
-  const cad = get('cad', {}), ext = get('ext', []);
-  const lista = {
-    extintor: ext.map(e => [e.ID, e.ID + ', ' + e.Setor]),
-    mangueira: cad.mangueiras || [], viatura: cad.viaturas || [], pci: cad.pci_pontos || []
-  };
   v.innerHTML = `<h2>Vincular etiqueta existente</h2>
   <p>Use quando o equipamento já tem QR ou número de fábrica e você quer manter essa etiqueta.</p>
   <label>Tipo<select id="tp"><option value="extintor">Extintor</option><option value="mangueira">Mangueira</option><option value="viatura">Viatura</option><option value="pci">Ponto PCI (botoeira, gerador, bombas)</option></select></label>
-  <label>Equipamento<select id="eq"></select></label>
+  <label>Equipamento (ID, nº, nº do cilindro ou placa)<input id="eq" list="dle" autocomplete="off" placeholder="Digite e escolha na lista"></label><datalist id="dle"></datalist>
   <label>Código da etiqueta<input id="cd" autocomplete="off"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Vincular</button><button id="x">Voltar</button>`;
-  const preencher = () => $('eq').innerHTML = '<option value="">Escolha</option>' +
-    lista[$('tp').value].map(([id, t]) => `<option value="${esc(id)}">${esc(t)}</option>`).join('');
+  const preencher = () => {
+    const tp = $('tp').value, cad = get('cad', {});
+    $('eq').value = '';
+    $('dle').innerHTML = tp === 'extintor' ? opcoesExt() :
+      (cad[{ mangueira: 'mangueiras', viatura: 'viaturas', pci: 'pci_pontos' }[tp]] || []).map(([id, t]) => `<option value="${esc(id)}">${esc(t)}</option>`).join('');
+  };
   $('tp').onchange = preencher;
   preencher();
   botaoCamera('cd');
   $('x').onclick = telaCadastros;
   $('s').onclick = async () => {
-    const m = $('m'), codigo = $('cd').value.trim(), id = $('eq').value;
-    if (!id || !codigo) return m.textContent = 'Escolha o equipamento e informe o código.';
+    const m = $('m'), codigo = $('cd').value.trim(), digitado = $('eq').value.trim();
+    if (!digitado || !codigo) return m.textContent = 'Informe o equipamento e o código.';
+    const cand = acharEquip($('tp').value, digitado);
+    if (!cand.length) return m.textContent = 'Equipamento não encontrado. Confira o número ou toque em Atualizar e enviar.';
+    if (cand.length > 1) return pedirEscolha(m, digitado, cand, $('eq'));
+    const id = cand[0].id;
     if (!navigator.onLine) return m.textContent = 'Precisa de internet.';
     $('s').disabled = true;
     try {
@@ -393,6 +408,7 @@ function formRetorno() {
 function acaoDe(d) {
   if (d.modulo === 'checklist_viatura') return 'checklist';
   if (d.modulo === 'pci') return 'pci';
+  if (d.modulo === 'ocorrencia' && d.campos && d.campos.Categoria !== undefined) return 'ocorrencia';
   return d.modulo ? 'registrar' : 'peso' in d ? 'pesar' : 'inspecionar';
 }
 
@@ -997,9 +1013,38 @@ function telaLocais() {
   $('busca').oninput = desenhar; desenhar();
 }
 
-const acharExt = t => { const l = get('ext', []), u = String(t).trim().toUpperCase();
-  return l.find(e => String(e.ID).toUpperCase() === u) || l.find(e => String(e.ID_proprio || '').trim().toUpperCase() === u && u !== 'S/N'); };
-const listaExt = (filtro) => '<datalist id="dl">' + get('ext', []).filter(e => !filtro || filtro(e)).map(e => `<option value="${esc(e.ID_proprio || e.ID)}">${esc(e.ID)}, ${esc(e.Setor)}, ${esc(e.Local_exato)}</option>`).join('') + '</datalist>';
+/** Busca de extintor por qualquer número: ID, nº pintado no aparelho, nº do cilindro ou código da etiqueta. */
+const normBusca = t => String(t == null ? '' : t).trim().toUpperCase().replace(/\s+/g, '').replace(/^0+(?=\d)/, '');
+const CAMPOS_BUSCA = [['ID', 'ID'], ['ID_proprio', 'nº'], ['Numero_cilindro', 'cilindro'], ['Codigo_etiqueta', 'etiqueta']];
+function acharExtTodos(t) {
+  const u = normBusca(t);
+  if (!u || u === 'S/N') return [];
+  const out = [];
+  get('ext', []).forEach(e => {
+    const por = CAMPOS_BUSCA.filter(([c]) => { const x = normBusca(e[c]); return x && x !== 'S/N' && x === u; }).map(([, r]) => r);
+    if (por.length) out.push({ e, por });
+  });
+  const exato = out.filter(o => o.por.includes('ID'));     // digitou o ID completo (EXT-009): esse vence
+  return exato.length ? exato : out;
+}
+/** Só devolve quando há um único extintor; se houver mais de um, quem chama usa pedirEscolha. */
+const acharExt = t => { const r = acharExtTodos(t); return r.length === 1 ? r[0].e : undefined; };
+const rotuloBusca = (o, termo) => o.e.ID + ' · ' + o.por.join(' e ') + ' ' + termo + ' · ' + (o.e.Setor || '') + ', ' + (o.e.Local_exato || '');
+/** O número digitado pode ser o nº de um extintor e o cilindro de outro (ocorre na sua planilha): não adivinha, pede para escolher. */
+function pedirEscolha(m, termo, itens, campo) {
+  m.textContent = 'O número ' + termo + ' aparece em mais de um equipamento. Toque no certo:';
+  itens.forEach(it => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = it.rotulo;
+    b.onclick = () => { campo.value = it.id; m.textContent = 'Escolhido: ' + it.id + '. Toque no botão para continuar.'; };
+    m.append(b);
+  });
+}
+const opcoesExt = filtro => get('ext', []).filter(e => !filtro || filtro(e)).flatMap(e => {
+  const rot = `${e.ID} · nº ${numeroDe(e)}${e.Numero_cilindro ? ' · cilindro ' + e.Numero_cilindro : ''} · ${e.Setor}, ${e.Local_exato}`;
+  const valores = [e.ID_proprio || e.ID]; if (e.Numero_cilindro) valores.push(e.Numero_cilindro);
+  return valores.map(x => `<option value="${esc(x)}">${esc(rot)}</option>`);
+}).join('');
+const listaExt = filtro => '<datalist id="dl">' + opcoesExt(filtro) + '</datalist>';
 
 function formNovoLocal() {
   let pos = null;
@@ -1007,7 +1052,7 @@ function formNovoLocal() {
   <label>Nome do local<input id="nm" maxlength="80" placeholder="Ex.: Corredor do almoxarifado"></label>
   <label>Setor<input id="st" maxlength="60"></label>
   <label>Referência (opcional)<input id="rf" maxlength="120" placeholder="Ex.: coluna C4, ao lado da porta"></label>
-  <label>Número do extintor deste local<input id="ex" list="dl" autocomplete="off" placeholder="Ex.: EXT-042"></label>${listaExt()}
+  <label>Extintor deste local (nº do aparelho, nº do cilindro ou ID)<input id="ex" list="dl" autocomplete="off" placeholder="Ex.: 42, 25923 ou EXT-042"></label>${listaExt()}
   <button class="main" id="gp">Capturar localização (fique no ponto do QR)</button>
   <p id="pp" role="status">Localização ainda não capturada.</p>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar local</button><button id="x">Voltar</button>`;
@@ -1025,10 +1070,12 @@ function formNovoLocal() {
     const m = $('m'), nome = $('nm').value.trim(), ex = $('ex').value.trim().toUpperCase();
     if (!nome) return m.textContent = 'Informe o nome do local.';
     if (!ex) return m.textContent = 'Informe o número do extintor.';
-    if (!acharExt(ex)) return m.textContent = 'Extintor não encontrado na lista (ou fora de serviço). Atualize e tente de novo.';
+    const cand = acharExtTodos(ex);
+    if (!cand.length) return m.textContent = 'Extintor não encontrado (nº, cilindro, ID ou etiqueta) na lista de extintores em serviço. Atualize e tente de novo.';
+    if (cand.length > 1) return pedirEscolha(m, ex, cand.map(o => ({ id: o.e.ID, rotulo: rotuloBusca(o, ex) })), $('ex'));
     if (!pos) return m.textContent = 'Capture a localização no ponto do QR.';
     const r = await enviarOnline('local', { op: 'cadastrar', nome, setor: $('st').value.trim(), referencia: $('rf').value.trim(),
-      idExtintor: acharExt(ex).ID, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, m, $('s'));
+      idExtintor: cand[0].e.ID, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, m, $('s'));
     if (!r) return;
     await sincronizar();
     v.innerHTML = `<h2>Local ${esc(r.id)} cadastrado</h2><p>Imprima a etiqueta QR e cole no local. Ela vale para o local: se o extintor for trocado, o QR continua o mesmo.</p>
@@ -1043,13 +1090,15 @@ function formVincularLocal(L) {
   const exig = (l.tipo + ' ' + l.cap).trim();
   v.innerHTML = `<h2>Trocar extintor: ${esc(l.nome)}</h2><p>Extintor atual: ${esc(l.idExt) || 'nenhum'}</p>
   ${exig ? `<p>Este local exige <b>${esc(exig)}</b>, definido pela Segurança do trabalho. Só aparecem extintores equivalentes.</p>` : ''}
-  <label>Número do extintor que está no local agora<input id="ex" list="dl" autocomplete="off"></label>${listaExt(e => atendeExigencia(l.tipo, l.cap, e))}
+  <label>Extintor que está no local agora (nº do aparelho, nº do cilindro ou ID)<input id="ex" list="dl" autocomplete="off"></label>${listaExt(e => atendeExigencia(l.tipo, l.cap, e))}
   <label>Motivo<input id="mo" maxlength="80" placeholder="Ex.: troca por reserva"></label>
   <p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Voltar</button>`;
   $('x').onclick = telaLocais;
   $('s').onclick = async () => {
-    const ex = $('ex').value.trim().toUpperCase(), e = acharExt(ex);
-    if (!e) return $('m').textContent = 'Extintor não encontrado na lista de extintores em serviço.';
+    const ex = $('ex').value.trim().toUpperCase(), cand = acharExtTodos(ex);
+    if (!cand.length) return $('m').textContent = 'Extintor não encontrado (nº, cilindro, ID ou etiqueta) na lista de extintores em serviço.';
+    if (cand.length > 1) return pedirEscolha($('m'), ex, cand.map(o => ({ id: o.e.ID, rotulo: rotuloBusca(o, ex) })), $('ex'));
+    const e = cand[0].e;
     if (!atendeExigencia(l.tipo, l.cap, e)) return $('m').textContent = 'Este local exige ' + exig + '. O extintor ' + e.ID + ' é ' + ((e.Tipo || '') + ' ' + (e.Capacidade || '')).trim() + '. Procure a Segurança do trabalho.';
     const r = await enviarOnline('local', { op: 'vincular', id: l.id, idExtintor: e.ID, motivo: $('mo').value.trim() }, $('m'), $('s'));
     if (!r) return;
@@ -1067,5 +1116,210 @@ async function atualizarPosicao(L) {
   $('s').onclick = async () => {
     const r = await enviarOnline('local', { op: 'posicao', id: l.id, lat: pos.lat, lng: pos.lng, precisao: pos.precisao }, $('m'), $('s'));
     if (!r) return; await sincronizar(); telaLocais();
+  };
+}
+
+
+// ---------- Ocorrências: categorias com responsável, e-mail automático e WhatsApp ----------
+const SOCORROS_APP = ['SAMU', 'Meios próprios', 'Táxi', 'Ambulância da fábrica', 'Não precisou de ajuda externa'];
+const ANIMAIS_APP = ['Aranha', 'Escorpião', 'Cobra', 'Abelhas ou vespas', 'Outro'];
+const soDig = t => String(t || '').replace(/\D/g, '');
+const linkWa = (tel, msg) => 'https://wa.me/' + soDig(tel) + '?text=' + encodeURIComponent(msg);
+const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+function validarOcApp(c, modelo) {
+  if (!c.Categoria) return 'Escolha a categoria';
+  if (!c.Setor) return 'Informe o setor';
+  if (!c.Gravidade) return 'Escolha a gravidade';
+  const pessoa = () => {
+    if (!c.Vinculo) return 'Informe se a pessoa é funcionário ou terceiro';
+    if (!c.Nome_pessoa || c.Nome_pessoa.length < 3) return 'Informe o nome da pessoa';
+    if (c.Vinculo === 'Funcionário') {
+      if (!c.Numero_NE) return 'Informe o N.E';
+      if (!c.Centro_custo) return 'Informe o centro de custo';
+    } else {
+      if (!c.Empresa_contratante) return 'Informe o nome da empresa contratante';
+      if (soDig(c.Telefone_contratante).length < 10) return 'Informe o telefone do contratante com DDD';
+    }
+    if (!c.Sintomas) return 'Descreva os sintomas';
+    if (!c.Socorro.length) return 'Marque como foi o socorro';
+    return '';
+  };
+  if (modelo === 'Animal') {
+    if (!c.Animal) return 'Informe o animal';
+    if (!c.Local_captura) return 'Informe o local exato da captura';
+    if (!c.Houve_acidente) return 'Informe se houve acidente';
+    if (!c.Descricao) return 'Descreva o ocorrido';
+    if (!c.Acao_tomada) return 'Informe a ação tomada';
+    if (!c.Destino_animal) return 'Informe o destino do animal';
+    return c.Houve_acidente === 'Sim' ? pessoa() : '';
+  }
+  if (!c.Descricao) return 'Descreva o ocorrido';
+  if (modelo === 'Clínico') {
+    if (!c.Acao_tomada) return 'Informe a ação tomada';
+    return pessoa();
+  }
+  return '';
+}
+
+function msgOcorrencia(c, modelo) {
+  const nomes = Object.fromEntries(get('cad', {}).bombeiros || []);
+  const L = ['*OCORRÊNCIA ' + c.Gravidade.toUpperCase() + '* | ' + c.Categoria, 'Setor: ' + c.Setor,
+    'Data: ' + new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), 'Registrado por: ' + (nomes[cfg.bombeiro] || cfg.bombeiro)];
+  if (c.Animal) L.push('Animal: ' + (c.Animal === 'Outro' && c.AnimalOutro ? c.AnimalOutro : c.Animal), 'Local: ' + c.Local_captura, 'Houve acidente: ' + c.Houve_acidente);
+  if (c.Nome_pessoa) {
+    L.push('', 'Pessoa: ' + c.Nome_pessoa + ' (' + c.Vinculo + ')');
+    if (c.Vinculo === 'Funcionário') L.push('N.E: ' + c.Numero_NE, 'Centro de custo: ' + c.Centro_custo);
+    else L.push('Contratante: ' + c.Empresa_contratante + ' ' + c.Telefone_contratante);
+    L.push('Sintomas: ' + c.Sintomas, 'Socorro: ' + c.Socorro.join(', '));
+  }
+  L.push('', 'Ocorrido: ' + c.Descricao);
+  if (c.Acao_tomada) L.push('Ação tomada: ' + c.Acao_tomada);
+  if (c.Destino_animal) L.push('Destino do animal: ' + c.Destino_animal);
+  return L.join('\n');
+}
+
+function telaOcorrencia() {
+  const cad = get('cad', {}), oc = cad.ocorrencias || { categorias: [], contatosSetor: [], setores: [] };
+  const cats = oc.categorias.map(([id, nome, modelo, resp, email, tel]) => ({ id, nome, modelo, resp, email, tel }))
+    .concat([{ id: 'OUTRAS', nome: 'Outras ocorrências', modelo: 'Geral' }]);
+  const op = a => a.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+  v.innerHTML = `<h2>Registrar ocorrência</h2>
+  <label>Categoria<select id="oc_cat"><option value="">Escolha</option>${cats.map((c, i) => `<option value="${i}">${esc(c.nome)}</option>`).join('')}</select></label>
+  <p id="oc_resp"><small></small></p>
+  <button id="oc_nc" type="button">+ Nova categoria (exige responsável, e-mail e telefone)</button>
+  <label>Setor<input id="oc_setor" list="oc_ds" maxlength="80" autocomplete="off"></label>
+  <datalist id="oc_ds">${(oc.setores || []).map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+  <p id="oc_sc"><small></small></p>
+  <label>Gravidade<select id="oc_grav"><option value="">Escolha</option><option>Baixa</option><option>Média</option><option>Alta</option></select></label>
+  <div id="oc_animal" hidden>
+    <label>Animal<select id="oc_ani"><option value="">Escolha</option>${op(ANIMAIS_APP)}</select></label>
+    <label id="oc_lout" hidden>Qual animal?<input id="oc_aout" maxlength="60"></label>
+    <label>Local exato da captura<input id="oc_loc" maxlength="120"></label>
+    <label>Houve acidente (picada, ferroada, ataque)?<select id="oc_hac"><option value="">Escolha</option><option>Sim</option><option>Não</option></select></label>
+    <label>Destino do animal (soltura, entregue a quem...)<input id="oc_dest" maxlength="120"></label>
+  </div>
+  <div id="oc_pessoa" hidden>
+    <h3>Pessoa atendida</h3>
+    <label>Vínculo<select id="oc_vin"><option value="">Escolha</option><option>Funcionário</option><option>Terceiro</option></select></label>
+    <label>Nome<input id="oc_nome" maxlength="120"></label>
+    <div id="oc_func" hidden><label>N.E<input id="oc_ne" inputmode="numeric" maxlength="20"></label></div>
+    <label>Centro de custo<input id="oc_cc" maxlength="80"></label>
+    <div id="oc_terc" hidden><label>Empresa contratante<input id="oc_emp" maxlength="120"></label>
+      <label>Telefone do contratante (com DDD)<input id="oc_tel" inputmode="tel" maxlength="20"></label></div>
+    <label>Sintomas<textarea id="oc_sint" rows="2" maxlength="500"></textarea></label>
+    <fieldset id="oc_so"><legend>Socorro</legend>${SOCORROS_APP.map((s, i) => `<label style="display:flex;align-items:center;gap:12px;margin:8px 0;font-size:16px"><input type="checkbox" class="oc_so" style="width:24px;height:24px;flex:none;margin:0" value="${esc(s)}"><span>${esc(s)}</span></label>`).join('')}</fieldset>
+  </div>
+  <label><span id="oc_ldesc">Descrição</span><textarea id="oc_desc" rows="3" maxlength="500"></textarea></label>
+  <label>Ação tomada<textarea id="oc_acao" rows="2" maxlength="500"></textarea></label>
+  <label>Foto (opcional)<input id="ft" type="file" accept="image/*" capture="environment"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar e avisar</button><button id="x">Menu</button>`;
+  $('x').onclick = menu;
+  const sel = () => cats[+$('oc_cat').value] || null;
+  const modelo = () => (sel() || {}).modelo || '';
+  const mostraPessoa = () => modelo() === 'Clínico' || (modelo() === 'Animal' && $('oc_hac').value === 'Sim');
+  let tocouGrav = false;
+  const contatoSetor = () => (oc.contatosSetor || []).find(c => semAcento(c[0]) === semAcento($('oc_setor').value));
+  const desenhar = () => {
+    const c = sel();
+    $('oc_resp').firstChild.textContent = !c ? '' : c.resp ? `Avisa por e-mail e WhatsApp: ${c.resp}.` : 'Esta categoria não tem responsável cadastrado: nenhum aviso automático.';
+    $('oc_animal').hidden = modelo() !== 'Animal';
+    $('oc_pessoa').hidden = !mostraPessoa();
+    $('oc_func').hidden = $('oc_vin').value !== 'Funcionário';
+    $('oc_terc').hidden = $('oc_vin').value !== 'Terceiro';
+    $('oc_lout').hidden = $('oc_ani').value !== 'Outro';
+    $('oc_ldesc').textContent = modelo() === 'Geral' || !modelo() ? 'Descrição' : 'O ocorrido';
+    const sc = contatoSetor(), st = $('oc_setor').value.trim();
+    $('oc_sc').innerHTML = !st ? '' : sc ? `<small>Responsável do setor: ${esc(sc[1] || sc[2])} (também recebe o aviso).</small>`
+      : `<small>Setor sem responsável cadastrado. <a href="#" id="oc_ns">Cadastrar agora</a></small>`;
+    if ($('oc_ns')) $('oc_ns').onclick = e => { e.preventDefault(); formContatoSetor(st); };
+    const so = [...v.querySelectorAll('.oc_so:checked')].map(x => x.value);
+    if (!tocouGrav && (so.includes('SAMU') || $('oc_hac').value === 'Sim')) $('oc_grav').value = 'Alta';
+  };
+  ['oc_cat', 'oc_vin', 'oc_ani', 'oc_hac'].forEach(i => $(i).onchange = desenhar);
+  $('oc_setor').oninput = desenhar;
+  $('oc_grav').onchange = () => { tocouGrav = true; };
+  v.querySelectorAll('.oc_so').forEach(cx => cx.onchange = () => {
+    if (cx.checked) v.querySelectorAll('.oc_so').forEach(o => {
+      if (o !== cx && ((cx.value.startsWith('Não precisou')) || o.value.startsWith('Não precisou'))) o.checked = false;
+    });
+    desenhar();
+  });
+  $('oc_nc').onclick = formCategoriaOc;
+  desenhar();
+
+  $('s').onclick = async () => {
+    const m = $('m'), c0 = sel(), val = id => $(id).value.trim();
+    if (!c0) return m.textContent = 'Escolha a categoria';
+    const c = { Categoria: c0.nome, Setor: val('oc_setor'), Gravidade: $('oc_grav').value, Descricao: val('oc_desc'), Acao_tomada: val('oc_acao'),
+      Animal: $('oc_ani').value, AnimalOutro: val('oc_aout'), Local_captura: val('oc_loc'), Houve_acidente: $('oc_hac').value, Destino_animal: val('oc_dest'),
+      Vinculo: $('oc_vin').value, Nome_pessoa: val('oc_nome'), Numero_NE: val('oc_ne'), Centro_custo: val('oc_cc'), Empresa_contratante: val('oc_emp'),
+      Telefone_contratante: val('oc_tel'), Sintomas: val('oc_sint'), Socorro: [...v.querySelectorAll('.oc_so:checked')].map(x => x.value) };
+    if (!mostraPessoa()) Object.assign(c, { Vinculo: '', Nome_pessoa: '', Numero_NE: '', Centro_custo: '', Empresa_contratante: '', Telefone_contratante: '', Sintomas: '', Socorro: [] });
+    const erro = validarOcApp(c, modelo());
+    if (erro) return m.textContent = erro;
+    $('s').disabled = true;
+    const d = { id: crypto.randomUUID(), modulo: 'ocorrencia', dataHora: new Date().toISOString(), idBombeiro: cfg.bombeiro, campos: c };
+    try {
+      const arq = $('ft')?.files[0];
+      if (arq) d.foto = await comprimir(arq);
+      await fila('readwrite', st => st.put(d));
+    } catch (e) { $('s').disabled = false; return m.textContent = 'Não foi possível salvar no aparelho.'; }
+    m.textContent = 'Salvo no aparelho. Enviando...';
+    await sincronizar();
+    const pendente = await fila('readonly', st => st.get(d.id));
+    resultadoOc(c, modelo(), c0, contatoSetor(), !!pendente);
+  };
+}
+
+function resultadoOc(c, modelo, cat, sc, pendente) {
+  const msg = msgOcorrencia(c, modelo);
+  const alvos = [];
+  if (cat.resp) alvos.push([cat.resp, cat.tel, 'responsável pela categoria']);
+  if (sc && sc[3]) alvos.push([sc[1] || sc[0], sc[3], 'responsável do setor ' + sc[0]]);
+  v.innerHTML = `<h2>Ocorrência ${pendente ? 'salva no aparelho' : 'registrada'}</h2>
+  <p>${pendente ? 'Sem confirmação do servidor ainda. Ela será enviada na próxima sincronização, e o e-mail sai nessa hora.' : 'O servidor registrou na planilha e enviou o e-mail aos responsáveis (confira a coluna Avisos).'}</p>
+  ${alvos.length ? '<h3>Avisar agora pelo WhatsApp</h3>' + alvos.map(([n, t, p]) => `<a class="main" style="display:block;text-align:center;margin:6px 0;padding:14px;border-radius:12px;background:#1f9d55;color:#fff;text-decoration:none" target="_blank" rel="noopener noreferrer" href="${esc(linkWa(t, msg))}">WhatsApp: ${esc(n)}</a><a style="display:block;text-align:center;margin:2px 0 10px" href="tel:+${soDig(t)}">Ligar para ${esc(n)} (${esc(p)})</a>`).join('')
+    : '<p>Nenhum responsável cadastrado para avisar. Cadastre o contato do setor ou use uma categoria com responsável.</p>'}
+  <button class="main" id="oc_novo">Nova ocorrência</button><button id="x">Menu</button>`;
+  $('oc_novo').onclick = telaOcorrencia; $('x').onclick = menu;
+}
+
+function formCategoriaOc() {
+  v.innerHTML = `<h2>Nova categoria de ocorrência</h2>
+  <p><small>Só é criada com responsável, e-mail e telefone. Eles recebem o aviso de toda ocorrência dessa categoria.</small></p>
+  <label>Nome da categoria<input id="cn" maxlength="80"></label>
+  <label>Formulário<select id="cm"><option value="">Escolha</option><option value="Geral">Geral (descrição e ação tomada)</option><option value="Clínico">Clínico ou acidente de trabalho (N.E, sintomas, socorro)</option><option value="Animal">Captura de animais e peçonhentos</option></select></label>
+  <label>Responsável<input id="cr" maxlength="80"></label>
+  <label>E-mail do responsável<input id="ce" type="email" maxlength="120" autocapitalize="none"></label>
+  <label>Telefone / WhatsApp (com DDD)<input id="ct" inputmode="tel" maxlength="20"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Criar categoria</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaOcorrencia;
+  $('s').onclick = async () => {
+    const m = $('m');
+    if (!$('cn').value.trim() || !$('cm').value) return m.textContent = 'Informe o nome e o formulário';
+    const r = await enviarOnline('ocorrencia_cad', { op: 'categoria', categoria: $('cn').value.trim(), modelo: $('cm').value, responsavel: $('cr').value.trim(),
+      email: $('ce').value.trim(), telefone: $('ct').value.trim() }, m, $('s'));
+    if (!r) return;
+    await sincronizar();
+    telaOcorrencia();
+  };
+}
+
+function formContatoSetor(setor) {
+  v.innerHTML = `<h2>Responsável do setor</h2>
+  <label>Setor<input id="cs" maxlength="80" value="${esc(setor || '')}"></label>
+  <label>Responsável<input id="cr" maxlength="80"></label>
+  <label>E-mail<input id="ce" type="email" maxlength="120" autocapitalize="none"></label>
+  <label>Telefone / WhatsApp (com DDD)<input id="ct" inputmode="tel" maxlength="20"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Voltar</button>`;
+  $('x').onclick = telaOcorrencia;
+  $('s').onclick = async () => {
+    const m = $('m');
+    const r = await enviarOnline('ocorrencia_cad', { op: 'setor', setor: $('cs').value.trim(), responsavel: $('cr').value.trim(),
+      email: $('ce').value.trim(), telefone: $('ct').value.trim() }, m, $('s'));
+    if (!r) return;
+    await sincronizar();
+    telaOcorrencia();
   };
 }
