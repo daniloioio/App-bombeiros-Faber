@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-22-ocorrencias-2';
+const VERSAO_APP = '2026-12-22-ocorrencias-3';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -1264,7 +1264,7 @@ function telaOcorrencia() {
     });
     desenhar();
   });
-  $('oc_nc').onclick = formCategoriaOc;
+  $('oc_nc').onclick = () => formCategoriaOc();
   desenhar();
 
   $('s').onclick = async () => {
@@ -1310,10 +1310,11 @@ function resultadoOc(c, modelo, cat, sc, pendente) {
 }
 
 function formCategoriaOc(fixa) {
+  fixa = typeof fixa === 'string' ? fixa : '';
   v.innerHTML = `<h2>${fixa ? 'Responsável pelas solicitações de táxi' : 'Nova categoria de ocorrência'}</h2>
   <p><small>Só é criada com responsável, e-mail e telefone. Eles recebem o aviso de toda ocorrência dessa categoria.</small></p>
   <label>Nome da categoria<input id="cn" maxlength="80" ${fixa ? `value="${esc(fixa)}" readonly` : ''}></label>
-  <label>Formulário<select id="cm"><option value="">Escolha</option><option value="Geral">Geral (descrição e ação tomada)</option><option value="Clínico">Clínico ou acidente de trabalho (N.E, sintomas, socorro)</option><option value="Animal">Captura de animais e peçonhentos</option></select></label>
+  <label>Formulário<select id="cm"><option value="">Escolha</option><option value="Geral"${fixa ? ' selected' : ''}>Geral (descrição e ação tomada)</option><option value="Clínico">Clínico ou acidente de trabalho (N.E, sintomas, socorro)</option><option value="Animal">Captura de animais e peçonhentos</option></select></label>
   <label>Responsável<input id="cr" maxlength="80"></label>
   <label>E-mail do responsável<input id="ce" type="email" maxlength="120" autocapitalize="none"></label>
   <label>Telefone / WhatsApp (com DDD)<input id="ct" inputmode="tel" maxlength="20"></label>
