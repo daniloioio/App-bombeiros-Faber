@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-24-ocorrencias-4';
+const VERSAO_APP = '2026-12-24-perfis-5';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -101,14 +101,41 @@ const CAD = {
   bombeiro: ['Bombeiro', false, [['Nome', 'Nome', 't'], ['Registro_NE', 'Registro NE', 't'], ['Registro_RE', 'Registro RE', 't'], ['Email', 'E-mail', 't?'], ['Turno', 'Turno', 't?']]]
 };
 
+/** Administrador: vê todos os cadastros novos. Sem a lista do servidor (versão antiga) ou sem nenhum Admin ainda, todos podem. */
+function souAdmin() {
+  const c = get('cad', {});
+  if (!Array.isArray(c.admins)) return true;
+  return !!c.adminInicial || c.admins.includes(cfg.bombeiro);
+}
+
 function telaCadastros() {
-  v.innerHTML = '<h2>Cadastros</h2>' + Object.entries(CAD).map(([k, c]) =>
-    `<button class="main" data-c="${k}">Novo: ${c[0]}</button>`).join('') +
-    '<button class="main" data-c="usuario">Novo: Usuário do controle de uso</button><button data-c="pin">Redefinir PIN de usuário</button>' +
-    '<button class="main" data-c="locais">Locais com QR (inspeção de 1º nível)</button><button data-c="vincular">Vincular etiqueta/QR existente</button><button id="x">Menu</button>';
-  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => ({ vincular: telaVincular, usuario: formUsuario, pin: formRedefinirPin, locais: telaLocais }[b.dataset.c] ||
+  const c = get('cad', {}), adm = souAdmin();
+  v.innerHTML = '<h2>Cadastros</h2>' +
+    (adm && c.adminInicial ? '<p role="alert" style="border:2px solid var(--warn);border-radius:10px;padding:10px">Nenhum administrador definido: por enquanto todos têm acesso total. Toque em "Administradores" para escolher quem administra.</p>' : '') +
+    (adm ? Object.entries(CAD).map(([k, x]) => `<button class="main" data-c="${k}">Novo: ${x[0]}</button>`).join('') +
+      '<button class="main" data-c="usuario">Novo: Usuário do controle de uso</button><button class="main" data-c="admins">Administradores</button>' : '') +
+    '<button data-c="pin">Redefinir PIN de usuário</button>' +
+    '<button class="main" data-c="locais">Locais com QR (inspeção de 1º nível)</button><button data-c="vincular">Vincular etiqueta/QR existente</button>' +
+    (adm ? '' : '<p><small>Cadastros novos (extintor, mangueira, viatura, item, bombeiro e usuário) são feitos por um administrador da brigada.</small></p>') +
+    '<button id="x">Menu</button>';
+  v.querySelectorAll('[data-c]').forEach(b => b.onclick = () => ({ vincular: telaVincular, usuario: formUsuario, pin: formRedefinirPin, locais: telaLocais, admins: telaAdmins }[b.dataset.c] ||
     (() => formCadastro(b.dataset.c)))());
   $('x').onclick = menu;
+}
+
+function telaAdmins() {
+  const c = get('cad', {}), admins = c.admins || [], lista = c.bombeiros || [];
+  v.innerHTML = `<h2>Administradores</h2><p><small>Só administradores criam extintores, mangueiras, viaturas, itens, bombeiros e usuários, e definem quem é administrador. Pelo menos um administrador precisa existir.</small></p>
+  <div id="al">${lista.map(([id, nome]) => `<p style="margin:10px 0"><b>${esc(nome || id)}</b> <small>(${esc(id)})</small>${admins.includes(id) ? ' <b style="color:var(--ok)">administrador</b>' : ''}<br>
+    <button data-id="${esc(id)}" data-adm="${admins.includes(id) ? 0 : 1}">${admins.includes(id) ? 'Remover administrador' : 'Tornar administrador'}</button></p>`).join('')}</div>
+  <p id="m" role="alert"></p><button id="x">Voltar</button>`;
+  $('x').onclick = telaCadastros;
+  v.querySelectorAll('#al [data-id]').forEach(b => b.onclick = async () => {
+    const r = await enviarOnline('admin', { idAlvo: b.dataset.id, admin: b.dataset.adm === '1' }, $('m'), b);
+    if (!r) return;
+    await sincronizar();
+    telaAdmins();
+  });
 }
 
 function formCadastro(ent) {

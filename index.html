@@ -33,8 +33,33 @@ fieldset{border:2px solid var(--line);border-radius:10px;margin:10px 0;padding:1
 .q button[aria-pressed=true]{background:#1f7a4a;border-color:#1f7a4a;color:#fff}
 .q button.nc[aria-pressed=true]{background:var(--red);border-color:var(--red)}
 .topo{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 4px}.linha3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.linha3 button{margin:8px 0;padding:10px 4px;font-size:.9rem}#busca{width:100%;box-sizing:border-box}</style></head><body>
+<div id="abertura" style="display:none;position:fixed;inset:0;z-index:9999;background:#0b0a08;align-items:center;justify-content:center" role="presentation">
+<video id="abv" muted playsinline preload="auto" poster="abertura.jpg" style="width:100%;height:100%;object-fit:contain;background:#0b0a08"><source src="abertura.mp4" type="video/mp4"></video>
+<button id="abp" style="position:absolute;right:14px;bottom:18px;width:auto;margin:0;padding:10px 18px;background:rgba(0,0,0,.55);border:1px solid #c8a24a;color:#f7e7b6;border-radius:999px">Pular</button>
+<button id="abs" aria-label="Ligar o som" style="position:absolute;left:14px;bottom:18px;width:auto;margin:0;padding:10px 14px;background:rgba(0,0,0,.55);border:1px solid #c8a24a;color:#f7e7b6;border-radius:999px">Som</button>
+</div>
 <header><b>Brigada Faber-Castell</b><div id="status" role="status"></div><button id="descartar" hidden>Descartar registro recusado pelo servidor</button></header>
 <main id="v"></main>
+<script>
+// Abertura com vídeo. Para desligar, troque ABERTURA_ATIVA por false.
+(function(){
+  const ABERTURA_ATIVA=true, el=document.getElementById('abertura');
+  let vistoNaSessao=false;try{vistoNaSessao=!!sessionStorage.getItem('abertura')}catch(e){}
+  // Não atrasa quem chega por QR/NFC (?id=), nem repete na mesma sessão, nem com "reduzir movimento"
+  const pula=!ABERTURA_ATIVA||/[?&]id=/.test(location.search)||vistoNaSessao||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(pula){el.remove();return}
+  try{sessionStorage.setItem('abertura','1')}catch(e){}
+  const vd=document.getElementById('abv');let fechado=false;
+  const fim=()=>{if(fechado)return;fechado=true;try{vd.pause()}catch(e){}el.style.transition='opacity .45s';el.style.opacity='0';setTimeout(()=>el.remove(),500)};
+  el.style.display='flex';
+  vd.onended=fim;vd.onerror=fim;
+  document.getElementById('abp').onclick=e=>{e.stopPropagation();fim()};
+  document.getElementById('abs').onclick=e=>{e.stopPropagation();vd.muted=!vd.muted;e.target.textContent=vd.muted?'Som':'Mudo'};
+  el.onclick=fim;
+  setTimeout(fim,7000);                       // nunca prende o aplicativo
+  const p=vd.play();if(p&&p.catch)p.catch(fim);
+})();
+</script>
 <script src="modulos.js"></script>
 <script>
 const $=id=>document.getElementById(id), v=$('v');
