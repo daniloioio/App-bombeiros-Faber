@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-24-perfis-5';
+const VERSAO_APP = '2026-12-25-turno-6';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -16,7 +16,7 @@ const TELAS = {
 function menu() {
   v.innerHTML = '<div class="grade"><button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="pci">Inspeções PCI</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ocl">Ocorrências registradas</button><button class="main" data-m="ram">Ramais internos</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
+    '<button class="main" data-m="trn">Relatório de turno</button><button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="pci">Inspeções PCI</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ocl">Ocorrências registradas</button><button class="main" data-m="ram">Ramais internos</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
     '<button id="a" style="margin-top:14px">Atualizar e enviar</button><button id="g">Configurações</button>' +
     `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
@@ -29,6 +29,7 @@ function menu() {
         if (r) abrirResolvido(r); else { aviso = 'Código não encontrado: ' + t; estado(); }
       });
       else if (k === 'cad') telaCadastros();
+      else if (k === 'trn') { if ((get('cad', {}).capacidades || {}).turno) telaTurno(); else { aviso = 'O servidor ainda não tem o relatório de turno. Publique a nova versão do Apps Script.'; estado(); } }
       else if (k === 'chk') telaChecklist();
       else if (k === 'pci') telaPCI();
       else if (k === 'uso') telaUso();
@@ -1462,4 +1463,130 @@ function formContatoSetor(setor) {
     await sincronizar();
     telaOcorrencia();
   };
+}
+
+// ---------- Relatório de turno ----------
+const COMB_TURNO = ['Cheio', '3/4', '1/2', '1/4', 'Reserva'];
+const ESCALAS_T = ['Normal', 'Hora extra', 'Troca', 'Hora extra por atestado médico'];
+let TRN = null, TRNP = null;
+
+function dataLocal(dt) { const p = n => String(n).padStart(2, '0'); return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()); }
+function turnoAgora() {
+  const n = new Date(), h = n.getHours(), base = new Date(n);
+  if (h < 6) base.setDate(base.getDate() - 1);
+  return { data: dataLocal(base), turno: h < 6 || h >= 18 ? 'Noturno' : 'Diurno' };
+}
+function guardarRascunhoTurno() { try { set('rascunho_turno', Object.assign({ bombeiro: cfg.bombeiro }, TRN)); } catch (e) {} }
+
+async function telaTurno() {
+  const ag = turnoAgora(), r = get('rascunho_turno', null);
+  TRN = r && r.bombeiro === cfg.bombeiro && r.data && Date.now() - (r.salvoEm || 0) < 36 * 3600e3 ? r
+    : { data: ag.data, turno: ag.turno, escala: 'Normal', escalaDetalhe: '', painel: '', painelFalhas: '', viaturas: {}, desmarcadas: [], manuais: [], adicionais: '' };
+  TRN.salvoEm = Date.now();
+  carregarTurno();
+}
+
+async function carregarTurno() {
+  v.innerHTML = '<h2>Relatório de turno</h2><p id="m" role="alert">Carregando dados do app...</p>';
+  const r = await enviarOnline('turno', { op: 'previa', data: TRN.data, turno: TRN.turno }, $('m'), {});
+  if (!r) { v.insertAdjacentHTML('beforeend', '<button id="x">Menu</button><button id="rt">Tentar de novo</button>'); $('x').onclick = menu; $('rt').onclick = carregarTurno; return; }
+  TRNP = r;
+  r.viaturas.forEach(x => { const t = TRN.viaturas[x.id] = TRN.viaturas[x.id] || {}; if (t.kmInicio === undefined) t.kmInicio = x.kmSugerido === '' ? '' : String(x.kmSugerido); });
+  desenharTurno();
+}
+
+function desenharTurno() {
+  const P = TRNP, T = TRN;
+  const op = (nome, val, txt, on) => `<label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="radio" name="${nome}" value="${esc(val)}" ${on ? 'checked' : ''} style="width:auto;margin:0">${esc(txt)}</label>`;
+  const precisaDet = T.escala === 'Troca' || T.escala === 'Hora extra por atestado médico';
+  v.innerHTML = `<h2>Relatório de turno</h2>
+  ${P.existente ? '<p role="alert" style="border:2px solid var(--warn,#ffc83d);border-radius:10px;padding:10px">Você já enviou o relatório deste turno. Ao finalizar de novo, a nova versão substitui a anterior.</p>' : ''}
+  <label>Data<input type="date" id="td" value="${esc(T.data)}"></label>
+  <label>Turno<select id="tt"><option value="Diurno" ${T.turno === 'Diurno' ? 'selected' : ''}>Diurno (06 x 18)</option><option value="Noturno" ${T.turno === 'Noturno' ? 'selected' : ''}>Noturno (18 x 06)</option></select></label>
+  <p><small>Período: ${esc(P.janela)}</small></p>
+  <p>Bombeiro: <b>${esc(P.bombeiro.nome)}</b><br>N.E: <b>${esc(P.bombeiro.ne || 'não cadastrado')}</b></p>
+  <h3>Escala</h3>${ESCALAS_T.map(e => op('esc', e, e, T.escala === e)).join('')}
+  <label id="edl" style="display:${precisaDet ? 'block' : 'none'}"><span id="edt">${T.escala === 'Troca' ? 'Troca com quem' : 'Quem foi substituído'}</span><input id="ed" value="${esc(T.escalaDetalhe)}" maxlength="120"></label>
+  <h3>Painel de incêndio</h3>${op('pn', 'OK', 'OK', T.painel === 'OK')}${op('pn', 'NOK', 'NOK (com falhas)', T.painel === 'NOK')}
+  <label id="pfl" style="display:${T.painel === 'NOK' ? 'block' : 'none'}">Descreva as falhas<textarea id="pf" rows="3" maxlength="1000">${esc(T.painelFalhas)}</textarea></label>
+  <h3>Viaturas</h3>
+  ${P.viaturas.length ? P.viaturas.map(x => { const t = T.viaturas[x.id] || {}; return `<div style="border:1px solid var(--line,#3b4864);border-radius:10px;padding:10px;margin:8px 0"><b>${esc(x.nome)}</b>
+    <label>Km no início do turno<input inputmode="decimal" data-v="${esc(x.id)}" data-k="kmInicio" value="${esc(t.kmInicio || '')}"></label>
+    <label>Km no fim do turno<input inputmode="decimal" data-v="${esc(x.id)}" data-k="kmFinal" value="${esc(t.kmFinal || '')}"></label>
+    <label>Nível de combustível<select data-v="${esc(x.id)}" data-k="combustivel"><option value="">Escolha</option>${COMB_TURNO.map(c => `<option ${t.combustivel === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <p style="margin:6px 0"><small>Checklist(s) no turno: ${x.checklists}${x.saidas ? ' · saídas registradas: ' + x.saidas + (x.kmUso ? ' (' + x.kmUso + ' km)' : '') : ''}</small></p>
+    ${x.irregularidades.length ? '<p style="margin:6px 0"><b>Irregularidades do checklist:</b></p>' + x.irregularidades.map(i => `<p style="margin:3px 0"><small>Item ${i.n}${i.pare ? ' (PARE)' : ''}: ${esc(i.item)}${i.obs ? ' — ' + esc(i.obs) : ''}</small></p>`).join('') : '<p style="margin:6px 0"><small>Sem irregularidades no checklist deste turno.</small></p>'}
+    <label>Observações<textarea rows="2" maxlength="500" data-v="${esc(x.id)}" data-k="obs">${esc(t.obs || '')}</textarea></label>
+    <p style="margin:4px 0"><small>Deixe km e combustível em branco se a viatura não for conferida.</small></p></div>`; }).join('') : '<p>Nenhuma viatura cadastrada com checklist.</p>'}
+  <h3>Diário do plantão</h3>
+  <p><small>Atividades que o app já registrou em seu nome neste turno. Desmarque o que não quiser no relatório.</small></p>
+  ${P.atividades.length ? P.atividades.map(a => `<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0"><input type="checkbox" data-a="${esc(a.id)}" ${T.desmarcadas.includes(a.id) ? '' : 'checked'} style="width:auto;margin:4px 0 0"><span>${a.hora ? '<b>' + esc(a.hora) + '</b> ' : ''}${esc(a.texto)}</span></label>`).join('') : '<p><small>Nenhuma atividade registrada no app neste período.</small></p>'}
+  <div id="man">${T.manuais.map((a, i) => `<p style="margin:8px 0;border-left:3px solid var(--line,#3b4864);padding-left:8px">${a.hora ? '<b>' + esc(a.hora) + '</b> ' : ''}${esc(a.texto)} <button data-rm="${i}" style="width:auto;padding:4px 10px;margin:0 0 0 6px">Remover</button></p>`).join('')}</div>
+  <label>Outra atividade (hora opcional)<input type="time" id="mh"></label>
+  <label>Descrição<textarea id="mt" rows="2" maxlength="400" placeholder="Ex.: teste semanal da casa de bombas"></textarea></label>
+  <button id="ma">Adicionar atividade</button>
+  <label>Dados adicionais<textarea id="ta" rows="4" maxlength="2000">${esc(T.adicionais)}</textarea></label>
+  <p id="m" role="alert"></p>
+  <button class="main" id="ts">Finalizar plantão, gerar PDF e enviar por e-mail</button>
+  <button id="tl">Relatórios anteriores</button><button id="x">Menu</button>`;
+  const salvar = () => { guardarRascunhoTurno(); };
+  $('td').onchange = () => { T.data = $('td').value; salvar(); carregarTurno(); };
+  $('tt').onchange = () => { T.turno = $('tt').value; salvar(); carregarTurno(); };
+  v.querySelectorAll('[name=esc]').forEach(r => r.onchange = () => {
+    T.escala = r.value; if (!(T.escala === 'Troca' || T.escala === 'Hora extra por atestado médico')) T.escalaDetalhe = '';
+    $('edl').style.display = (T.escala === 'Troca' || T.escala === 'Hora extra por atestado médico') ? 'block' : 'none';
+    $('edt').textContent = T.escala === 'Troca' ? 'Troca com quem' : 'Quem foi substituído'; salvar();
+  });
+  $('ed').oninput = () => { T.escalaDetalhe = $('ed').value; salvar(); };
+  v.querySelectorAll('[name=pn]').forEach(r => r.onchange = () => { T.painel = r.value; $('pfl').style.display = r.value === 'NOK' ? 'block' : 'none'; salvar(); });
+  $('pf').oninput = () => { T.painelFalhas = $('pf').value; salvar(); };
+  v.querySelectorAll('[data-v]').forEach(el => el[el.tagName === 'SELECT' ? 'onchange' : 'oninput'] = () => { (T.viaturas[el.dataset.v] = T.viaturas[el.dataset.v] || {})[el.dataset.k] = el.value; salvar(); });
+  v.querySelectorAll('[data-a]').forEach(el => el.onchange = () => { T.desmarcadas = T.desmarcadas.filter(x => x !== el.dataset.a); if (!el.checked) T.desmarcadas.push(el.dataset.a); salvar(); });
+  v.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { T.manuais.splice(Number(b.dataset.rm), 1); salvar(); desenharTurno(); });
+  $('ma').onclick = () => {
+    const t = $('mt').value.trim();
+    if (t.length < 2) return $('m').textContent = 'Escreva a atividade.';
+    T.manuais.push({ hora: $('mh').value || '', texto: t }); salvar(); desenharTurno();
+  };
+  $('ta').oninput = () => { T.adicionais = $('ta').value; salvar(); };
+  $('x').onclick = menu; $('tl').onclick = telaTurnosLista;
+  $('ts').onclick = async () => {
+    const m = $('m');
+    const dados = { op: 'salvar', data: T.data, turno: T.turno, escala: T.escala, escalaDetalhe: T.escalaDetalhe, painel: T.painel, painelFalhas: T.painelFalhas,
+      viaturas: P.viaturas.map(x => Object.assign({ id: x.id }, T.viaturas[x.id] || {})),
+      atividades: P.atividades.filter(a => !T.desmarcadas.includes(a.id)).map(a => ({ hora: a.hora, texto: a.texto, manual: false }))
+        .concat(T.manuais.map(a => ({ hora: a.hora, texto: a.texto, manual: true }))),
+      adicionais: T.adicionais, substituir: !!P.existente };
+    if (!T.painel) return m.textContent = 'Informe se o painel de incêndio está OK ou NOK.';
+    const r = await enviarOnline('turno', dados, m, $('ts'));
+    if (!r) return;
+    try { localStorage.removeItem('rascunho_turno'); } catch (e) {}
+    resultadoTurno(r);
+  };
+}
+
+function resultadoTurno(r) {
+  const ok = r.email === 'OK';
+  v.innerHTML = `<h2>Plantão finalizado</h2>
+  <p>${r.url ? 'O relatório em PDF foi gerado.' : esc(r.aviso || 'O PDF ainda não foi gerado.')}</p>
+  <p role="alert">${ok ? 'E-mail enviado com o PDF.' : r.email === 'SEM DESTINATARIO' ? 'Nenhum e-mail cadastrado para receber o relatório. Peça ao administrador para configurar os e-mails do relatório de turno.' : 'O e-mail não saiu agora. O sistema tenta de novo sozinho a cada 15 minutos.'}</p>
+  ${r.url ? `<a class="main" style="display:block;text-align:center;margin:8px 0;padding:14px;border-radius:12px;background:#1d4f91;color:#fff;text-decoration:none" target="_blank" rel="noopener noreferrer" href="${esc(r.url)}">Abrir o PDF</a>` : ''}
+  <button id="x">Menu</button>`;
+  $('x').onclick = menu;
+}
+
+async function telaTurnosLista() {
+  v.innerHTML = '<h2>Relatórios de turno</h2><p id="m" role="alert">Carregando...</p><div id="tl2"></div><button id="x">Voltar</button>';
+  $('x').onclick = () => { TRNP ? desenharTurno() : menu(); };
+  const r = await enviarOnline('turno', { op: 'lista' }, $('m'), {});
+  if (!r) return;
+  $('m').textContent = r.lista.length ? '' : 'Nenhum relatório enviado ainda.';
+  $('tl2').innerHTML = r.lista.map(t => `<div style="border:1px solid var(--line,#3b4864);border-radius:10px;padding:10px;margin:8px 0"><b>${esc(t.data)}</b> · ${esc(t.turno)} · ${esc(t.escala)}${t.revisao ? ' (revisão ' + t.revisao + ')' : ''}<br>
+    <small>${t.status === 'Substituído' ? 'Substituído por versão mais nova' : 'E-mail: ' + esc(t.email || '-')}</small><br>
+    ${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a>` : '<small>PDF não gerado</small>'}
+    ${t.status !== 'Substituído' ? `<button data-id="${esc(t.id)}" style="margin-top:6px">Reenviar e-mail</button>` : ''}</div>`).join('');
+  v.querySelectorAll('#tl2 [data-id]').forEach(b => b.onclick = async () => {
+    const x = await enviarOnline('turno', { op: 'reenviar', id: b.dataset.id }, $('m'), b);
+    if (x) { $('m').textContent = x.email === 'OK' ? 'E-mail enviado.' : x.email === 'SEM DESTINATARIO' ? 'Sem e-mail cadastrado para receber.' : 'Não saiu agora; o sistema tenta de novo.'; b.disabled = false; }
+  });
 }
