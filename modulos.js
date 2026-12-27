@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-27-gerador-7';
+const VERSAO_APP = '2026-12-27-pranchas-8';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -857,13 +857,13 @@ function resultadoPCI(t, lista, pendente) {
        ${comN.map(x => `<button class="main" data-mn="${esc(x.id)}">Enviar ${esc(x.id)} para manutenção</button>`).join('')}`
     : '<p><strong>Tudo conforme.</strong></p>') +
     (lista.length < t.pontos.length ? `<p class="vazio">Faltam ${t.pontos.length - lista.length} ponto(s) neste tipo. Você pode inspecioná-los depois.</p>` : '') +
-    (t.tipo === 'Gerador de emergência' && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
+    ((t.tipo === 'Gerador de emergência' || /^Prancha rígida/.test(t.tipo)) && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
     '<button id="x">Menu</button>';
   if ($('gpdf')) $('gpdf').onclick = async () => {
-    const r = await enviarOnline('pci_pdf', {}, $('gm'), $('gpdf'));
+    const r = await enviarOnline('pci_pdf', { tipo: t.tipo }, $('gm'), $('gpdf'));
     if (!r) return;
     $('gpdf').disabled = false;
-    $('gm').innerHTML = r.links.length ? r.links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a>`).join('<br>') : 'Nenhum teste do gerador registrado neste mês.';
+    $('gm').innerHTML = r.links.length ? r.links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a>`).join('<br>') : 'Nenhuma inspeção registrada neste mês.';
   };
   v.querySelectorAll('[data-mn]').forEach(b => b.onclick = () => {
     const x = comN.find(y => y.id === b.dataset.mn);
