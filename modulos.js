@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-25-turno-6';
+const VERSAO_APP = '2026-12-27-gerador-7';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -749,11 +749,16 @@ function rodadaPCI(t) {
           <button type="button" data-r="S">S</button> <button type="button" data-r="N">N</button> <button type="button" data-r="NA">NA</button>
           <div class="nd" hidden><label>O que está errado<textarea rows="2" maxlength="300"></textarea></label>
           <label>Foto (obrigatória)<input type="file" accept="image/*" capture="environment"></label></div></fieldset>`).join('')}
-        ${t.medicoes.map(([n, rot, fmt]) => `<label>${esc(rot)}<input data-med="${n}" data-fmt="${fmt}" ${fmt === 'hora' ? 'type="time"' : 'inputmode="' + (fmt === 'texto' ? 'text' : 'decimal') + '"'} ${fmt === 'duracao' ? 'placeholder="MM:SS"' : fmt === 'horimetro' ? 'placeholder="HH:MM ou número"' : ''}></label>`).join('')}
+        ${t.medicoes.map(([n, rot, fmt]) => `<label>${esc(rot)}<input data-med="${n}" data-fmt="${fmt}" ${fmt === 'hora' ? 'type="time"' : 'inputmode="' + (fmt === 'duracao' ? 'numeric' : fmt === 'numero' ? 'decimal' : 'text') + '" autocomplete="off"'} ${fmt === 'duracao' ? 'placeholder="MM:SS"' : fmt === 'horimetro' ? 'placeholder="HH:MM ou número"' : ''}></label>`).join('')}
       </div></section>`).join('') +
     `<label>Observação geral (opcional)<textarea id="og" rows="2" maxlength="300"></textarea></label>
     <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button><button id="x">Voltar</button>`;
 
+  // Tempo MM:SS: teclado numérico, e os dois pontos entram sozinhos (digite 0009 e vira 00:09).
+  v.querySelectorAll('[data-fmt=duracao]').forEach(el => el.addEventListener('input', () => {
+    const d = el.value.replace(/\D/g, '').slice(0, 5);
+    el.value = d.length > 2 ? d.slice(0, -2) + ':' + d.slice(-2) : d;
+  }));
   const sec = id => v.querySelector(`section[data-p="${id}"]`);
   const completo = id => {
     const r = resp[id] || {};
@@ -852,7 +857,14 @@ function resultadoPCI(t, lista, pendente) {
        ${comN.map(x => `<button class="main" data-mn="${esc(x.id)}">Enviar ${esc(x.id)} para manutenção</button>`).join('')}`
     : '<p><strong>Tudo conforme.</strong></p>') +
     (lista.length < t.pontos.length ? `<p class="vazio">Faltam ${t.pontos.length - lista.length} ponto(s) neste tipo. Você pode inspecioná-los depois.</p>` : '') +
+    (t.tipo === 'Gerador de emergência' && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
     '<button id="x">Menu</button>';
+  if ($('gpdf')) $('gpdf').onclick = async () => {
+    const r = await enviarOnline('pci_pdf', {}, $('gm'), $('gpdf'));
+    if (!r) return;
+    $('gpdf').disabled = false;
+    $('gm').innerHTML = r.links.length ? r.links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a>`).join('<br>') : 'Nenhum teste do gerador registrado neste mês.';
+  };
   v.querySelectorAll('[data-mn]').forEach(b => b.onclick = () => {
     const x = comN.find(y => y.id === b.dataset.mn);
     formEnvio({ tipo: 'pci', id: x.id, motivo: 'Defeito', obs: t.tipo + ': item(ns) N ' + x.ns.join(', ') });
