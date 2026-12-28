@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-28-bombas-14';
+const VERSAO_APP = '2026-12-28-ocorrencia-15';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -1213,7 +1213,6 @@ function validarOcApp(c, modelo) {
     if (vin === VINC_COLAB && !c.Centro_custo) return 'Informe o centro de custo';
     if (vin === VINC_TERC) {
       if (!c.Empresa_contratante) return 'Informe o nome da empresa contratante';
-      if (soDig(c.Telefone_contratante).length < 10) return 'Informe o telefone do contratante com DDD';
     }
     if (!c.Sintomas) return 'Descreva os sintomas';
     if (!c.Socorro.length) return 'Marque como foi o socorro';
@@ -1249,7 +1248,7 @@ function msgOcorrencia(c) {
     const vin = vinculoDe(c.Numero_NE);
     L.push('', 'Pessoa: ' + c.Nome_pessoa + ' (' + vin + ')', 'N.E: ' + soDig(c.Numero_NE));
     if (vin === VINC_COLAB) L.push('Centro de custo: ' + c.Centro_custo);
-    else L.push('Contratante: ' + c.Empresa_contratante + ' ' + c.Telefone_contratante);
+    else L.push('Contratante: ' + c.Empresa_contratante);
     L.push('Sintomas: ' + c.Sintomas, 'Socorro: ' + c.Socorro.join(', '));
   }
   L.push('', 'Ocorrido: ' + c.Descricao);
@@ -1316,8 +1315,7 @@ function telaOcorrencia(edit) {
     <label>Nome<input id="oc_nome" maxlength="120"></label>
     <label><span id="oc_lcc">Centro de custo</span><input id="oc_cc" list="oc_dcc" maxlength="80" autocomplete="off"></label>
     <datalist id="oc_dcc">${(oc.centros || []).map(([s, c]) => `<option value="${esc(c)}">${esc(s)}</option>`).join('')}</datalist>
-    <div id="oc_terc" hidden><label>Empresa contratante<input id="oc_emp" maxlength="120"></label>
-      <label>Telefone do contratante (com DDD)<input id="oc_tel" inputmode="tel" maxlength="20"></label></div>
+    <div id="oc_terc" hidden><label>Empresa contratante<input id="oc_emp" maxlength="120"></label></div>
     <label>Sintomas<textarea id="oc_sint" rows="2" maxlength="500"></textarea></label>
     <fieldset id="oc_so"><legend>Socorro</legend>${SOCORROS_APP.map(s => `<label style="display:flex;align-items:center;gap:12px;margin:8px 0;font-size:16px"><input type="checkbox" class="oc_so" style="width:24px;height:24px;flex:none;margin:0" value="${esc(s)}"><span>${esc(s)}</span></label>`).join('')}</fieldset>
     <div id="oc_taxi" hidden><h3>Solicitação de táxi</h3>
@@ -1378,7 +1376,7 @@ function telaOcorrencia(edit) {
     $('oc_cat').value = String(cats.findIndex(c => c.nome === k.Categoria)); $('oc_cat').disabled = true;
     set('oc_setor', k.Setor); set('oc_grav', k.Gravidade); set('oc_desc', k.Descricao); set('oc_acao', k.Acao_tomada); set('oc_ani', k.Animal); set('oc_aout', k.AnimalOutro);
     set('oc_loc', k.Local_captura); set('oc_hac', k.Houve_acidente); set('oc_dest', k.Destino_animal); set('oc_ne', k.Numero_NE); set('oc_nome', k.Nome_pessoa);
-    set('oc_cc', k.Centro_custo); set('oc_emp', k.Empresa_contratante); set('oc_tel', k.Telefone_contratante); set('oc_sint', k.Sintomas);
+    set('oc_cc', k.Centro_custo); set('oc_emp', k.Empresa_contratante); set('oc_sint', k.Sintomas);
     set('oc_saida', k.Local_saida_taxi); set('oc_dtx', k.Destino_taxi);
     v.querySelectorAll('.oc_so').forEach(cx => { cx.checked = (k.Socorro || []).includes(cx.value); });
   }
@@ -1390,9 +1388,9 @@ function telaOcorrencia(edit) {
     const c = { Categoria: c0.nome, Setor: val('oc_setor'), Gravidade: $('oc_grav').value, Descricao: val('oc_desc'), Acao_tomada: val('oc_acao'),
       Animal: $('oc_ani').value, AnimalOutro: val('oc_aout'), Local_captura: val('oc_loc'), Houve_acidente: $('oc_hac').value, Destino_animal: val('oc_dest'),
       Numero_NE: soDig($('oc_ne').value), Nome_pessoa: val('oc_nome'), Centro_custo: val('oc_cc'), Empresa_contratante: val('oc_emp'),
-      Telefone_contratante: val('oc_tel'), Sintomas: val('oc_sint'), Local_saida_taxi: val('oc_saida'), Destino_taxi: val('oc_dtx'),
+      Sintomas: val('oc_sint'), Local_saida_taxi: val('oc_saida'), Destino_taxi: val('oc_dtx'),
       Socorro: [...v.querySelectorAll('.oc_so:checked')].map(x => x.value) };
-    if (!mostraPessoa()) Object.assign(c, { Numero_NE: '', Nome_pessoa: '', Centro_custo: '', Empresa_contratante: '', Telefone_contratante: '', Sintomas: '', Socorro: [] });
+    if (!mostraPessoa()) Object.assign(c, { Numero_NE: '', Nome_pessoa: '', Centro_custo: '', Empresa_contratante: '', Sintomas: '', Socorro: [] });
     if (!c.Socorro.includes('Táxi')) { c.Local_saida_taxi = ''; c.Destino_taxi = ''; }
     c.Vinculo = vinculoDe(c.Numero_NE);
     const erro = validarOcApp(c, modelo());
