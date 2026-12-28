@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-28-pcigrupos-13';
+const VERSAO_APP = '2026-12-28-bombas-14';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -742,9 +742,9 @@ function telaPCI() {
     if (!is.length) return '';
     is.sort((a, b) => ala(tipos[a].tipo) - ala(tipos[b].tipo) || a - b);
     const tot = is.reduce((s, i) => s + tipos[i].pontos.length, 0), fe = is.reduce((s, i) => s + tipos[i].pontos.filter(p => p[6]).length, 0);
-    return `<h3 style="margin:18px 0 6px">${esc(nome)} <small>(${fe} de ${tot} no mês)</small></h3>` + is.map(i => {
+    return `<h3 style="margin:18px 0 6px">${esc(nome)} <small>(${fe} de ${tot} no período)</small></h3>` + is.map(i => {
       const t = tipos[i], feitos = t.pontos.filter(p => p[6]).length;
-      return `<button class="main" data-i="${i}">${esc(rotuloPci(t.tipo))}<br><small>${feitos} de ${t.pontos.length} inspecionados no mês</small></button>`;
+      return `<button class="main" data-i="${i}">${esc(rotuloPci(t.tipo))}${t.frequencia === 'Semanal' ? ' (semanal)' : ''}<br><small>${feitos} de ${t.pontos.length} inspecionados ${t.frequencia === 'Semanal' ? 'nesta semana' : 'no mês'}</small></button>`;
     }).join('');
   };
   v.innerHTML = '<h2>Inspeções PCI</h2>' + (tipos.length ? gr.map(bloco).join('') : '<p>Nenhum tipo configurado. Na planilha, use Brigada > Configurar inspeções PCI e depois toque em Atualizar e enviar.</p>') +
@@ -759,10 +759,10 @@ function rodadaPCI(t) {
   v.innerHTML = `<h2>${esc(t.tipo)}</h2>` + (t.aviso ? `<div class="alerta atencao">${esc(t.aviso)}</div>` : '') +
     (t.pedeTecnico ? '<label>Técnico de manutenção que acompanha<input id="tc" maxlength="80"></label>' : '') +
     '<p id="prog" role="status"></p>' + (t.pontos.length > 8 ? `<div class="cartao"><label>Filtrar por número ou local<input id="flt" type="search" autocomplete="off" placeholder="ex.: DEX, COS, 24"></label>
-      <label><input type="checkbox" id="ocf"> Ocultar o que já foi feito neste mês</label>
+      <label><input type="checkbox" id="ocf"> Ocultar o que já foi feito ${t.frequencia === 'Semanal' ? 'nesta semana' : 'neste mês'}</label>
       <small>Esta inspeção pode ser feita em vários dias e por mais de um bombeiro. Salve só os pontos que você fez; os outros ficam para depois.</small></div>` : '') + t.pontos.map(p => `
     <section class="cartao" data-p="${esc(p[0])}">
-      <h3>${esc(p[1])}</h3><small>${esc(p[0])}${p[3] ? ' · ' + esc(p[3]) : ''}${p[4] ? ' · ' + esc(p[4]) : ''}${p[5] === 'Em manutenção' ? ' · EM MANUTENÇÃO' : ''}${p[6] ? ' · já feito neste mês' : ''}</small>
+      <h3>${esc(p[1])}</h3><small>${esc(p[0])}${p[3] ? ' · ' + esc(p[3]) : ''}${p[4] ? ' · ' + esc(p[4]) : ''}${p[5] === 'Em manutenção' ? ' · EM MANUTENÇÃO' : ''}${p[6] ? ' · já feito ' + (t.frequencia === 'Semanal' ? 'nesta semana' : 'neste mês') : ''}</small>
       <div><button type="button" data-tudo>${unico ? 'Marcar o que falta como S' : 'Tudo conforme (S)'}</button>
       ${unico ? '' : '<button type="button" data-det>Detalhar</button>'}</div>
       <p class="st vazio"></p>
@@ -885,7 +885,7 @@ function resultadoPCI(t, lista, pendente) {
        ${comN.map(x => `<button class="main" data-mn="${esc(x.id)}">Enviar ${esc(x.id)} para manutenção</button>`).join('')}`
     : '<p><strong>Tudo conforme.</strong></p>') +
     (lista.length < t.pontos.length ? `<p class="vazio">Faltam ${t.pontos.length - lista.length} ponto(s) neste tipo. Você pode inspecioná-los depois.</p>` : '') +
-    ((t.tipo === 'Gerador de emergência' || /^Prancha rígida/.test(t.tipo) || /^Hidrantes e abrigos/.test(t.tipo) || /^Botoeiras? de alarme/.test(t.tipo)) && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
+    ((t.tipo === 'Gerador de emergência' || /^Prancha rígida/.test(t.tipo) || /^Hidrantes e abrigos/.test(t.tipo) || /^Botoeiras? de alarme/.test(t.tipo) || t.tipo === 'Casa de bombas') && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
     (t.pontos.some(p => !p[6]) ? '<button class="main" id="cont">Continuar inspecionando (faltam ' + t.pontos.filter(p => !p[6]).length + ')</button>' : '') +
     '<button id="x">Menu</button>';
   if ($('cont')) $('cont').onclick = () => rodadaPCI(t);
