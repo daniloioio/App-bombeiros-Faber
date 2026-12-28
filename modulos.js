@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-28-qrpci-11';
+const VERSAO_APP = '2026-12-28-botoeiras-12';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -870,7 +870,7 @@ function resultadoPCI(t, lista, pendente) {
        ${comN.map(x => `<button class="main" data-mn="${esc(x.id)}">Enviar ${esc(x.id)} para manutenção</button>`).join('')}`
     : '<p><strong>Tudo conforme.</strong></p>') +
     (lista.length < t.pontos.length ? `<p class="vazio">Faltam ${t.pontos.length - lista.length} ponto(s) neste tipo. Você pode inspecioná-los depois.</p>` : '') +
-    ((t.tipo === 'Gerador de emergência' || /^Prancha rígida/.test(t.tipo) || /^Hidrantes e abrigos/.test(t.tipo)) && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
+    ((t.tipo === 'Gerador de emergência' || /^Prancha rígida/.test(t.tipo) || /^Hidrantes e abrigos/.test(t.tipo) || /^Botoeiras? de alarme/.test(t.tipo)) && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
     (t.pontos.some(p => !p[6]) ? '<button class="main" id="cont">Continuar inspecionando (faltam ' + t.pontos.filter(p => !p[6]).length + ')</button>' : '') +
     '<button id="x">Menu</button>';
   if ($('cont')) $('cont').onclick = () => rodadaPCI(t);
