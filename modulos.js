@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-28-botoeiras-12';
+const VERSAO_APP = '2026-12-28-pcigrupos-13';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -729,10 +729,25 @@ function telaPCI() {
   if (!(cad.capacidades || {}).pci) {
     aviso = 'O servidor ainda não tem as inspeções PCI. Publique a nova versão do Apps Script e use Atualizar e enviar.'; return estado();
   }
-  v.innerHTML = '<h2>Inspeções PCI</h2>' + (tipos.length ? tipos.map((t, i) => {
-    const feitos = t.pontos.filter(p => p[6]).length;
-    return `<button class="main" data-i="${i}">${esc(t.tipo)}<br><small>${feitos} de ${t.pontos.length} inspecionados no mês</small></button>`;
-  }).join('') : '<p>Nenhum tipo configurado. Na planilha, use Brigada > Configurar inspeções PCI e depois toque em Atualizar e enviar.</p>') +
+  // Agrupa por sistema (botoeiras, hidrantes, pranchas, gerador e bombas) e, dentro de cada um, ALA-1 antes de ALA-2
+  const GRUPOS_PCI = [['Alarme de incêndio', /^Botoeira/], ['Hidrantes e abrigos de mangueiras', /^Hidrantes/], ['Pranchas rígidas', /^Prancha/],
+    ['Gerador e casa de bombas', /^(Gerador|Casa de bombas)/]];
+  const rotuloPci = t => t === 'Botoeira de alarme' ? 'Botoeiras de alarme ALA-1' : t;
+  const ala = t => (/ALA-(\d)/.exec(rotuloPci(t)) || [0, 9])[1];
+  const idx = tipos.map((t, i) => i);
+  const gr = GRUPOS_PCI.map(([nome, re]) => [nome, idx.filter(i => re.test(tipos[i].tipo))]);
+  const outros = idx.filter(i => !GRUPOS_PCI.some(([, re]) => re.test(tipos[i].tipo)));
+  if (outros.length) gr.push(['Outras inspeções', outros]);
+  const bloco = ([nome, is]) => {
+    if (!is.length) return '';
+    is.sort((a, b) => ala(tipos[a].tipo) - ala(tipos[b].tipo) || a - b);
+    const tot = is.reduce((s, i) => s + tipos[i].pontos.length, 0), fe = is.reduce((s, i) => s + tipos[i].pontos.filter(p => p[6]).length, 0);
+    return `<h3 style="margin:18px 0 6px">${esc(nome)} <small>(${fe} de ${tot} no mês)</small></h3>` + is.map(i => {
+      const t = tipos[i], feitos = t.pontos.filter(p => p[6]).length;
+      return `<button class="main" data-i="${i}">${esc(rotuloPci(t.tipo))}<br><small>${feitos} de ${t.pontos.length} inspecionados no mês</small></button>`;
+    }).join('');
+  };
+  v.innerHTML = '<h2>Inspeções PCI</h2>' + (tipos.length ? gr.map(bloco).join('') : '<p>Nenhum tipo configurado. Na planilha, use Brigada > Configurar inspeções PCI e depois toque em Atualizar e enviar.</p>') +
     '<button id="x">Menu</button>';
   v.querySelectorAll('[data-i]').forEach(b => b.onclick = () => rodadaPCI(tipos[Number(b.dataset.i)]));
   $('x').onclick = menu;
