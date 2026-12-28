@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-27-hidrantes-9';
+const VERSAO_APP = '2026-12-28-hidrantes-10';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -738,7 +738,9 @@ function rodadaPCI(t) {
   const unico = t.pontos.length === 1;
   v.innerHTML = `<h2>${esc(t.tipo)}</h2>` + (t.aviso ? `<div class="alerta atencao">${esc(t.aviso)}</div>` : '') +
     (t.pedeTecnico ? '<label>Técnico de manutenção que acompanha<input id="tc" maxlength="80"></label>' : '') +
-    '<p id="prog" role="status"></p>' + t.pontos.map(p => `
+    '<p id="prog" role="status"></p>' + (t.pontos.length > 8 ? `<div class="cartao"><label>Filtrar por número ou local<input id="flt" type="search" autocomplete="off" placeholder="ex.: DEX, COS, 24"></label>
+      <label><input type="checkbox" id="ocf"> Ocultar o que já foi feito neste mês</label>
+      <small>Esta inspeção pode ser feita em vários dias e por mais de um bombeiro. Salve só os pontos que você fez; os outros ficam para depois.</small></div>` : '') + t.pontos.map(p => `
     <section class="cartao" data-p="${esc(p[0])}">
       <h3>${esc(p[1])}</h3><small>${esc(p[0])}${p[3] ? ' · ' + esc(p[3]) : ''}${p[4] ? ' · ' + esc(p[4]) : ''}${p[5] === 'Em manutenção' ? ' · EM MANUTENÇÃO' : ''}${p[6] ? ' · já feito neste mês' : ''}</small>
       <div><button type="button" data-tudo>${unico ? 'Marcar o que falta como S' : 'Tudo conforme (S)'}</button>
@@ -799,6 +801,11 @@ function rodadaPCI(t) {
     pintar(id);
   });
   progresso();
+  const filtrar = () => {
+    const q = (($('flt') || {}).value || '').trim().toLowerCase(), oc = !!($('ocf') || {}).checked;
+    t.pontos.forEach(p => { sec(p[0]).hidden = (oc && !!p[6]) || (!!q && !(String(p[0]) + ' ' + p[1] + ' ' + (p[2] || '') + ' ' + (p[3] || '')).toLowerCase().includes(q)); });
+  };
+  if ($('flt')) { $('flt').oninput = filtrar; $('ocf').onchange = filtrar; $('ocf').checked = t.pontos.some(p => p[6]); filtrar(); }
   $('x').onclick = telaPCI;
 
   $('s').onclick = async () => {
@@ -839,6 +846,7 @@ function rodadaPCI(t) {
       await fila('readwrite', s => s.put(d));
       await sincronizar();
       const pendente = await fila('readonly', s => s.get(d.id));
+      pontos.forEach(p => { const q = t.pontos.find(y => y[0] === p.idPonto); if (q) q[6] = true; });
       resultadoPCI(t, pontos.map(p => ({ id: p.idPonto, ns: p.respostas.filter(x => x.r === 'N').map(x => x.n) })), !!pendente);
     } catch (e) {
       $('s').disabled = false;
@@ -858,7 +866,9 @@ function resultadoPCI(t, lista, pendente) {
     : '<p><strong>Tudo conforme.</strong></p>') +
     (lista.length < t.pontos.length ? `<p class="vazio">Faltam ${t.pontos.length - lista.length} ponto(s) neste tipo. Você pode inspecioná-los depois.</p>` : '') +
     ((t.tipo === 'Gerador de emergência' || /^Prancha rígida/.test(t.tipo) || /^Hidrantes e abrigos/.test(t.tipo)) && !pendente ? '<button class="main" id="gpdf">Gerar PDF do check list do mês</button><p id="gm" role="alert"></p>' : '') +
+    (t.pontos.some(p => !p[6]) ? '<button class="main" id="cont">Continuar inspecionando (faltam ' + t.pontos.filter(p => !p[6]).length + ')</button>' : '') +
     '<button id="x">Menu</button>';
+  if ($('cont')) $('cont').onclick = () => rodadaPCI(t);
   if ($('gpdf')) $('gpdf').onclick = async () => {
     const r = await enviarOnline('pci_pdf', { tipo: t.tipo }, $('gm'), $('gpdf'));
     if (!r) return;
