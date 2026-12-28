@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-28-hidrantes-10';
+const VERSAO_APP = '2026-12-28-qrpci-11';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -297,12 +297,17 @@ function resolverCodigo(raw) {
   if ((cad.viaturas || []).some(m => m[0] === id)) return { tipo: 'viatura', id };
   const L = (cad.locais || []).find(x => String(x[0]).toUpperCase() === alvo);
   if (L) return { tipo: 'local', loc: L };
+  for (const t of ((cad.pci || {}).tipos || [])) {
+    const p = t.pontos.find(x => String(x[0]).toUpperCase() === id || String(x[0]).toUpperCase() === alvo);
+    if (p) return { tipo: 'pci', t, ponto: p };
+  }
   return null;
 }
 function abrirResolvido(r) {
   if (r.tipo === 'ext') inspecao(r.ext);
   else if (r.tipo === 'local') abrirLocal(r.loc);
   else if (r.tipo === 'viatura') checklistViatura(r.id);
+  else if (r.tipo === 'pci') rodadaPCI(Object.assign({}, r.t, { pontos: [r.ponto] }));
   else formulario(r.tipo, r.id);
 }
 

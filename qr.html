@@ -26,7 +26,7 @@ try{
   const pedido=new URLSearchParams(location.search).get('ids');
   const lista=x=>{try{return JSON.parse(localStorage.getItem(x))}catch(e){return null}};
   const cad=lista('cad')||{};
-  $('ids').value=pedido?pedido.split(',').join('\n'):[...(lista('ext')||[]).map(e=>e.ID),...(cad.mangueiras||[]).map(m=>m[0]),...(cad.viaturas||[]).map(m=>m[0]),...(cad.locais||[]).map(m=>m[0])].join('\n');
+  $('ids').value=pedido?pedido.split(',').join('\n'):[...(lista('ext')||[]).map(e=>e.ID),...(cad.mangueiras||[]).map(m=>m[0]),...(cad.viaturas||[]).map(m=>m[0]),...(cad.locais||[]).map(m=>m[0]),...((cad.pci||{}).tipos||[]).flatMap(t=>t.pontos.map(p=>p[0]))].join('\n');
 }catch(e){}
 const lerLS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const proprioUtil=e=>{const p=String(e&&e.ID_proprio||'').trim();return p&&p.toUpperCase()!=='S/N'?p:''};
@@ -45,6 +45,7 @@ $('g').onclick=async()=>{
     if(L){const e=porId.get(String(L[3]).toUpperCase());return{codigo:id,titulo:id+' · '+L[1],linhas:['Inspeção de 1º nível',e?('Extintor nº '+(proprioUtil(e)||e.ID)):'']}}
     const e=porId.get(id)||porProprio.get(id);
     if(e){const p=proprioUtil(e);return{codigo:usar&&p?p:String(e.ID),titulo:p?'Nº '+p:String(e.ID),linhas:[String(e.Setor||''),String(e.Local_exato||'')]}}
+    for(const t of ((cad.pci||{}).tipos||[])){const p=t.pontos.find(x=>String(x[0]).toUpperCase()===id);if(p)return{codigo:id,titulo:p[0]+' · '+p[1],linhas:[t.tipo,String(p[3]||'')]}}
     return{codigo:id,titulo:id,linhas:[]};
   });
   const cont=new Map();itens.forEach(x=>cont.set(x.codigo,(cont.get(x.codigo)||0)+1));
