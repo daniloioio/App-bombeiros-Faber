@@ -1,4 +1,4 @@
-const VERSAO_APP = '2026-12-28-ocorrencia-15';
+const VERSAO_APP = '2026-12-30-galeria-17';
 const C = ['Conforme', 'Não conforme', 'N/A'];
 const TELAS = {
   mangueira: ['Inspeção de mangueira', [['ID_mangueira', 'Mangueira', 'mangueiras'],
@@ -16,7 +16,7 @@ const TELAS = {
 function menu() {
   v.innerHTML = '<div class="grade"><button class="main" data-m="ext">Extintores e pesagem de CO2</button>' +
     Object.entries(TELAS).map(([k, t]) => `<button class="main" data-m="${k}">${t[0]}</button>`).join('') +
-    '<button class="main" data-m="trn">Relatório de turno</button><button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="pci">Inspeções PCI</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ocl">Ocorrências registradas</button><button class="main" data-m="ram">Ramais internos</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
+    '<button class="main" data-m="acn">Plano de chamada (acionar brigada)</button><button class="main" data-m="trn">Relatório de turno</button><button class="main" data-m="chk">Checklist da viatura</button><button class="main" data-m="pci">Inspeções PCI</button><button class="main" data-m="uso">Controle de uso de veículos</button><button class="main" data-m="mnt">Manutenção e troca</button><button class="main" data-m="ocl">Ocorrências registradas</button><button class="main" data-m="ram">Ramais internos</button><button class="main" data-m="ler">Ler QR (qualquer equipamento)</button><button class="main" data-m="cad">Cadastros</button><button class="main" data-m="qr">Etiquetas QR</button></div>' +
     '<button id="a" style="margin-top:14px">Atualizar e enviar</button><button id="g">Configurações</button>' +
     `<p><small>Versão do app: ${VERSAO_APP}</small></p>`;
   v.querySelectorAll('[data-m]').forEach(b =>
@@ -30,6 +30,7 @@ function menu() {
       });
       else if (k === 'cad') telaCadastros();
       else if (k === 'trn') { if ((get('cad', {}).capacidades || {}).turno) telaTurno(); else { aviso = 'O servidor ainda não tem o relatório de turno. Publique a nova versão do Apps Script.'; estado(); } }
+      else if (k === 'acn') { if ((get('cad', {}).capacidades || {}).acionamento) telaAcionamento(); else { aviso = 'O servidor ainda não tem o plano de chamada. Publique a nova versão do Apps Script.'; estado(); } }
       else if (k === 'chk') telaChecklist();
       else if (k === 'pci') telaPCI();
       else if (k === 'uso') telaUso();
@@ -57,7 +58,7 @@ function formulario(modulo, escolhido) {
     }
     return `<label>${rotulo}${controle}</label>`;
   }).join('') +
-    (modulo === 'ocorrencia' ? '<label>Foto (opcional)<input id="ft" type="file" accept="image/*" capture="environment"></label>' : '') +
+    (modulo === 'ocorrencia' ? '<label>Foto (opcional)<input id="ft" type="file" accept="image/*"></label>' : '') +
     '<p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Menu</button>';
   $('x').onclick = menu;
   $('s').onclick = async () => {
@@ -1326,7 +1327,7 @@ function telaOcorrencia(edit) {
   <label><span id="oc_ldesc">Descrição</span><textarea id="oc_desc" rows="3" maxlength="500"></textarea></label>
   <label>Ação tomada<textarea id="oc_acao" rows="2" maxlength="500"></textarea></label>
   ${edit ? '<label>Motivo da alteração (obrigatório, fica registrado)<textarea id="oc_mot" rows="2" maxlength="300"></textarea></label>'
-    : '<label>Foto (opcional)<input id="ft" type="file" accept="image/*" capture="environment"></label>'}
+    : '<label>Foto (opcional)<input id="ft" type="file" accept="image/*"></label>'}
   <p id="m" role="alert"></p><button class="main" id="s">${edit ? 'Salvar alterações' : 'Salvar e gerar formulário'}</button><button id="x">${edit ? 'Cancelar' : 'Menu'}</button>`;
   $('x').onclick = edit ? () => telaOcorrenciaDetalhe(edit.id) : menu;
   const sel = () => cats[+$('oc_cat').value] || null;
@@ -1429,9 +1430,90 @@ function resultadoOc(c, modelo, cat, sc, pendente) {
     : '<h3>Táxi</h3><p>Ninguém está cadastrado para receber a solicitação de táxi. <a href="#" id="oc_ctx">Cadastrar responsável</a></p>') : ''}
   ${alvos.length ? '<h3>Avisar agora pelo WhatsApp</h3>' + alvos.map(([n, t, p]) => `<a style="${btn}" target="_blank" rel="noopener noreferrer" href="${esc(linkWa(t, msg))}">WhatsApp: ${esc(n)}</a><a style="display:block;text-align:center;margin:2px 0 10px" href="tel:+${soDig(t)}">Ligar para ${esc(n)} (${esc(p)})</a>`).join('')
     : '<p>Nenhum responsável cadastrado para avisar. Cadastre o contato do setor ou use uma categoria com responsável.</p>'}
+  <button class="main" id="oc_acn">Acionar a brigada (plano de chamada)</button>
   <button class="main" id="oc_novo">Nova ocorrência</button><button id="oc_ver">Ver ocorrências registradas</button><button id="x">Menu</button>`;
   $('oc_novo').onclick = () => telaOcorrencia(); $('oc_ver').onclick = telaOcorrenciasLista; $('x').onclick = menu;
+  $('oc_acn').onclick = () => { if ((get('cad', {}).capacidades || {}).acionamento) telaAcionamento({ categoria: c.Categoria, gravidade: c.Gravidade, setor: c.Setor, descricao: c.Descricao }); else $('oc_acn').textContent = 'Plano de chamada indisponível: publique a nova versão do Apps Script'; };
   if ($('oc_ctx')) $('oc_ctx').onclick = e => { e.preventDefault(); formCategoriaOc('Solicitação de táxi'); };
+}
+
+// ---------- Plano de chamada (acionar a brigada pelo WhatsApp) ----------
+/** Mensagem do acionamento. Nunca leva nome da pessoa atendida nem sintomas (dado de saúde não vai para o WhatsApp). */
+function msgAcionamento(o) {
+  const nomes = Object.fromEntries(get('cad', {}).bombeiros || []);
+  const L = ['*ACIONAMENTO DA BRIGADA* | Faber-Castell São Carlos'];
+  if (o.categoria || o.gravidade) L.push([o.categoria, o.gravidade && 'gravidade ' + String(o.gravidade).toLowerCase()].filter(Boolean).join(' | '));
+  if (o.setor) L.push('Local: ' + o.setor);
+  if (o.descricao) L.push('Situação: ' + String(o.descricao).slice(0, 200));
+  L.push('Acionado por: ' + (nomes[cfg.bombeiro] || cfg.bombeiro), 'Hora: ' + new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    '', 'Responda *OK* ao receber e informe quanto tempo leva para chegar.');
+  return L.join('\n');
+}
+
+async function telaAcionamento(pre) {
+  pre = pre || {};
+  v.innerHTML = '<h2>Plano de chamada</h2><p id="m" role="alert">Carregando a equipe...</p>';
+  const r = await enviarOnline('acionamento', { op: 'plano' }, $('m'), {});
+  if (!r) { v.insertAdjacentHTML('beforeend', '<button id="rt">Tentar de novo</button><button id="x">Menu</button>'); $('rt').onclick = () => telaAcionamento(pre); $('x').onclick = menu; return; }
+  const ordem = p => (p.noPlantao ? 0 : 1) + String(p.turno || 'z') + p.nome;
+  const pessoas = r.pessoas.slice().sort((a, b) => ordem(a).localeCompare(ordem(b), 'pt-BR'));
+  const marc = new Set(pessoas.filter(p => p.noPlantao && p.fone && !p.eu).map(p => p.id)), abertos = new Set(), jaReg = new Set();
+  const tAg = r.turnos.find(t => t[0] === r.turnoAgora);
+  let editou = false, timer = null;
+  v.innerHTML = `<h2>Plano de chamada</h2>
+  <p>${tAg ? 'De plantão agora: <b>' + esc(tAg[1]) + '</b> (' + esc(tAg[2]) + ' às ' + esc(tAg[3]) + ')' : 'Não foi possível identificar o turno de agora. Confira a aba Turnos_Brigada.'}. Marque quem avisar e toque no botão de cada pessoa: o WhatsApp abre com a mensagem pronta.</p>
+  <label>Local<input id="ac_set" maxlength="80" value="${esc(pre.setor || '')}"></label>
+  <label>O que houve (sem nome nem dado de saúde)<textarea id="ac_desc" rows="2" maxlength="200">${esc(pre.descricao || '')}</textarea></label>
+  <label>Mensagem<textarea id="ac_msg" rows="7"></textarea></label>
+  <h3>Quem avisar</h3><div id="ac_lista"></div><div id="ac_envio"></div><p id="m2" role="status"></p>
+  <button id="ac_meu">Meu contato (WhatsApp e turno)</button><button id="x">Menu</button>`;
+  const montaMsg = () => { if (!editou) $('ac_msg').value = msgAcionamento({ categoria: pre.categoria, gravidade: pre.gravidade, setor: $('ac_set').value.trim(), descricao: $('ac_desc').value.trim() }); };
+  const registrar = async () => {
+    const novos = [...abertos].filter(i => !jaReg.has(i)); if (!novos.length) return;
+    novos.forEach(i => jaReg.add(i));
+    const x = await enviarOnline('acionamento', { op: 'registrar', protocolo: pre.protocolo || '', mensagem: $('ac_msg') ? $('ac_msg').value : '', destinos: novos }, $('m2') || {}, {});
+    if (!x) novos.forEach(i => jaReg.delete(i)); else if ($('m2')) $('m2').textContent = 'Acionamento registrado: ' + novos.length + ' pessoa(s).';
+  };
+  const desenhar = () => {
+    $('ac_lista').innerHTML = pessoas.map(p => {
+      const t = r.turnos.find(x => x[0] === p.turno || x[1].toLowerCase() === String(p.turno).toLowerCase());
+      return `<label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" data-id="${esc(p.id)}" ${marc.has(p.id) ? 'checked' : ''} ${p.fone ? '' : 'disabled'} style="width:auto;margin:0">
+        <span>${esc(p.nome)}${p.eu ? ' (você)' : ''}<br><small>${t ? esc(t[1]) : 'sem turno'}${p.noPlantao ? ' · <b>de plantão</b>' : ''}${p.fone ? '' : ' · sem WhatsApp cadastrado'}</small></span></label>
+        ${r.admin || p.eu ? `<button type="button" data-ed="${esc(p.id)}" style="padding:4px 10px">Editar contato</button>` : ''}`;
+    }).join('') || '<p>Nenhum bombeiro cadastrado.</p>';
+    $('ac_lista').querySelectorAll('[data-id]').forEach(c => c.onchange = () => { c.checked ? marc.add(c.dataset.id) : marc.delete(c.dataset.id); envio(); });
+    $('ac_lista').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => formContatoAcn(pessoas.find(p => p.id === b.dataset.ed), r, () => telaAcionamento(pre)));
+    envio();
+  };
+  const envio = () => {
+    const alvo = pessoas.filter(p => marc.has(p.id) && p.fone);
+    $('ac_envio').innerHTML = alvo.length ? alvo.map(p => `<a data-w="${esc(p.id)}" style="display:block;text-align:center;margin:6px 0;padding:14px;border-radius:12px;background:${abertos.has(p.id) ? '#1b6b43' : '#1f9d55'};color:#fff;text-decoration:none" target="_blank" rel="noopener noreferrer" href="${esc(linkWa(p.fone, $('ac_msg').value))}">${abertos.has(p.id) ? '✓ ' : ''}WhatsApp: ${esc(p.nome)}</a>`).join('')
+      : '<p>Marque pelo menos uma pessoa com WhatsApp cadastrado.</p>';
+    $('ac_envio').querySelectorAll('[data-w]').forEach(a => a.addEventListener('click', () => {
+      abertos.add(a.dataset.w); a.style.background = '#1b6b43'; if (!a.textContent.startsWith('✓')) a.textContent = '✓ ' + a.textContent;
+      clearTimeout(timer); timer = setTimeout(registrar, 3000);
+    }));
+  };
+  ['ac_set', 'ac_desc'].forEach(i => $(i).oninput = () => { montaMsg(); envio(); });
+  $('ac_msg').oninput = () => { editou = true; envio(); };
+  $('ac_msg').onchange = envio;
+  $('ac_meu').onclick = () => formContatoAcn(pessoas.find(p => p.eu) || { id: cfg.bombeiro, nome: 'Você', fone: '', turno: '' }, r, () => telaAcionamento(pre));
+  $('x').onclick = async () => { clearTimeout(timer); await registrar(); menu(); };
+  montaMsg(); desenhar();
+}
+
+function formContatoAcn(p, r, depois) {
+  v.innerHTML = `<h2>Contato de ${esc(p.nome)}</h2>
+  <label>WhatsApp (DDD + número)<input id="ct_f" inputmode="tel" maxlength="20" value="${esc(p.fone ? p.fone.replace(/^55/, '') : '')}" placeholder="16999998888"></label>
+  <label>Turno<select id="ct_t"><option value="">Sem turno</option>${r.turnos.map(t => `<option value="${esc(t[0])}" ${t[0] === p.turno || t[1].toLowerCase() === String(p.turno).toLowerCase() ? 'selected' : ''}>${esc(t[1])} (${esc(t[2])} às ${esc(t[3])})</option>`).join('')}</select></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar</button><button id="x">Voltar</button>`;
+  $('x').onclick = depois;
+  $('s').onclick = async () => {
+    const f = soDig($('ct_f').value);
+    if (f && !/^(55)?\d{10,11}$/.test(f)) return $('m').textContent = 'WhatsApp inválido. Use DDD + número.';
+    const x = await enviarOnline('acionamento', { op: 'contato', idAlvo: p.id, whatsapp: f, turno: $('ct_t').value }, $('m'), $('s'));
+    if (x) depois();
+  };
 }
 
 async function telaOcorrenciasLista() {
