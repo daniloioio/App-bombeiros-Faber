@@ -19,7 +19,7 @@ main{padding:20px;max-width:1500px;margin:auto}
 .erro{color:#ff8a94;min-height:1.4em;margin-top:8px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .kpi{background:var(--card);border:2px solid var(--line);border-left:8px solid var(--c,#8a99b8);border-radius:10px;padding:12px}
-.kpi b{display:block;font-size:2rem;line-height:1.1}.kpi span{color:var(--mut)}
+.kpi[data-k]{cursor:pointer;text-align:left;width:100%;font-weight:400}.kpi[data-k]:hover{border-color:#6b7fa8}.kpi b{display:block;font-size:2rem;line-height:1.1}.kpi span{color:var(--mut)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-top:20px}
 .box{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:14px}.box h3{margin:0 0 10px;font-size:1rem}
 .lista{list-style:none;margin:0;padding:0}.lista li{padding:7px 0;border-top:1px solid var(--line);display:flex;gap:8px;align-items:baseline}.lista li:first-child{border-top:0}
@@ -36,6 +36,9 @@ main{padding:20px;max-width:1500px;margin:auto}
 .ferr{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;align-items:center}
 .tabela{overflow:auto;max-height:68vh;border:2px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%}
 th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{position:sticky;top:0;background:var(--card2)}
+.modal{position:fixed;inset:0;background:#000b;z-index:9;display:flex;align-items:center;justify-content:center;padding:16px}.modal>div{background:var(--card);border:2px solid var(--line);border-radius:12px;max-width:1100px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:16px}
+.modal .tabela{max-height:none;flex:1}.prog{height:14px;background:var(--card2);border-radius:7px;overflow:hidden;margin:4px 0}.prog i{display:block;height:100%;background:var(--ok)}
+.al{border-left:6px solid var(--c);padding:6px 10px;margin:6px 0;background:var(--card2);border-radius:6px}.resp select{min-width:150px}
 @media print{header,nav,.ferr,button{display:none}}
 </style></head><body>
 <div id="abertura" style="display:none;position:fixed;inset:0;z-index:9999;background:#0b0a08;align-items:center;justify-content:center" role="presentation">
@@ -108,14 +111,14 @@ async function atualizar(silencioso){
 function sair(){clearInterval(timer);sessao=null;dados=null;telaLogin()}
 function montar(){
   const k=dados.kpis;
-  app.innerHTML=`<header><h1>Brigada Faber-Castell</h1><nav role="tablist">${[['situacao','Situação'],['mapa','Mapa de extintores'],['tabelas','Tabelas'],['relatorios','Relatórios']]
+  app.innerHTML=`<header><h1>Brigada Faber-Castell</h1><nav role="tablist">${[['situacao','Situação'],['mapa','Mapa de extintores'],['tabelas','Tabelas'],['equipe','Equipe e alertas'],['resp','Responsáveis'],['relatorios','Relatórios']]
     .map(([i,t])=>`<button role="tab" aria-selected="${aba===i}" data-a="${i}">${t}</button>`).join('')}</nav><span class="esp"></span>
     <small>${esc(dados.usuario.nome)}. Atualizado ${esc(fdata(dados.gerado))}</small><button id="at">Atualizar</button><button id="sx">Sair</button></header><main id="m"></main>`;
   app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{aba=b.dataset.a;montar()});
   $('at').onclick=()=>atualizar(false);$('sx').onclick=sair;
-  ({situacao:vSituacao,mapa:vMapa,tabelas:vTabelas,relatorios:vRelatorios})[aba]();
+  ({situacao:vSituacao,mapa:vMapa,tabelas:vTabelas,equipe:vEquipe,resp:vResp,relatorios:vRelatorios})[aba]();
 }
-const kpi=(n,t,c)=>`<div class="kpi" style="--c:${c}"><b>${esc(n)}</b><span>${esc(t)}</span></div>`;
+const kpi=(n,t,c,k)=>k?`<button class="kpi" data-k="${k}" style="--c:${c}" title="Clique para ver os detalhes"><b>${esc(n)}</b><span>${esc(t)}</span></button>`:`<div class="kpi" style="--c:${c}"><b>${esc(n)}</b><span>${esc(t)}</span></div>`;
 function vSituacao(){
   const k=dados.kpis,m=$('m');
   const sev=(n,ruim)=>n>0?ruim:'#2fbf71';
@@ -124,13 +127,13 @@ function vSituacao(){
   const pilha=ORDEM.map(s=>[s,exts.filter(e=>e.status===s).length]).filter(x=>x[1]);
   const max=Math.max(1,...dados.serie.map(x=>x[1]));
   m.innerHTML=`<div class="kpis">
-    ${kpi(k.extintoresAtivos,'Extintores ativos','#8a99b8')}${kpi(k.ok,'Em dia','#2fbf71')}
-    ${kpi(k.vencidos,'Recarga vencida',sev(k.vencidos,'#ff3b4a'))}${kpi(k.venc30,'Vencem em 30 dias',sev(k.venc30,'#ffc83d'))}
-    ${kpi(k.naoConformes,'Com não conformidade',sev(k.naoConformes,'#ff7a45'))}${kpi(k.atrasados,'Sem inspeção no mês',sev(k.atrasados,'#ff9f43'))}
-    ${kpi(k.inspecionadosNoMes+' de '+k.extintoresAtivos,'Inspecionados no mês','#4ea1ff')}${kpi(k.co2Pendentes,'CO₂ com pendência',sev(k.co2Pendentes,'#b28dff'))}
-    ${kpi(k.manutencoesAbertas,'Equipamentos em manutenção',sev(k.manutencoesAbertas,'#4ea1ff'))}${kpi(k.mangueirasPendentes+' de '+k.mangueiras,'Mangueiras com pendência',sev(k.mangueirasPendentes,'#ffc83d'))}
-    ${kpi(k.checklistsHoje+' de '+k.viaturasEmServico,'Checklists de viatura hoje',sev(k.checklistsPendentes,'#ffc83d'))}${kpi(k.viagensAbertas,'Viagens em aberto','#2ec4d6')}
-    ${kpi(k.pciPendentes,'Pontos PCI sem inspeção no mês',sev(k.pciPendentes,'#ffc83d'))}${kpi(k.pciNaoConformes,'Itens PCI não conformes no mês',sev(k.pciNaoConformes,'#ff3b4a'))}${kpi(k.ocorrenciasMes,'Ocorrências no mês ('+k.ocorrenciasAltas+' de gravidade alta)',sev(k.ocorrenciasAltas,'#ff3b4a'))}</div>
+    ${kpi(k.extintoresAtivos,'Extintores ativos','#8a99b8','ativos')}${kpi(k.ok,'Em dia','#2fbf71','ok')}
+    ${kpi(k.vencidos,'Recarga vencida',sev(k.vencidos,'#ff3b4a'),'vencido')}${kpi(k.venc30,'Vencem em 30 dias',sev(k.venc30,'#ffc83d'),'venc30')}
+    ${kpi(k.naoConformes,'Com não conformidade',sev(k.naoConformes,'#ff7a45'),'nc')}${kpi(k.atrasados,'Sem inspeção no mês',sev(k.atrasados,'#ff9f43'),'atrasado')}
+    ${kpi(k.inspecionadosNoMes+' de '+k.extintoresAtivos,'Inspecionados no mês','#4ea1ff','feitosmes')}${kpi(k.co2Pendentes,'CO₂ com pendência',sev(k.co2Pendentes,'#b28dff'),'co2')}
+    ${kpi(k.manutencoesAbertas,'Equipamentos em manutenção',sev(k.manutencoesAbertas,'#4ea1ff'),'manutencao')}${kpi(k.mangueirasPendentes+' de '+k.mangueiras,'Mangueiras com pendência',sev(k.mangueirasPendentes,'#ffc83d'),'mangueiras')}
+    ${kpi(k.checklistsHoje+' de '+k.viaturasEmServico,'Checklists de viatura hoje',sev(k.checklistsPendentes,'#ffc83d'),'viaturas')}${kpi(k.viagensAbertas,'Viagens em aberto','#2ec4d6','viagens')}
+    ${kpi(k.pciPendentes,'Pontos PCI sem inspeção no mês',sev(k.pciPendentes,'#ffc83d'),'pci')}${kpi(k.pciNaoConformes,'Itens PCI não conformes no mês',sev(k.pciNaoConformes,'#ff3b4a'),'pcinc')}${kpi(k.ocorrenciasMes,'Ocorrências no mês ('+k.ocorrenciasAltas+' de gravidade alta)',sev(k.ocorrenciasAltas,'#ff3b4a'),'oc')}</div>
   <div class="cols">
    <div class="box"><h3>Atenção agora</h3><ul class="lista">${atencao().join('')||'<li class="vazio">Nada crítico no momento.</li>'}</ul></div>
    <div class="box"><h3>Situação dos extintores</h3><div class="pilha">${pilha.map(([s,n])=>`<i style="width:${n/Math.max(1,exts.length)*100}%;background:${ST[s][1]}" title="${ST[s][0]}: ${n}"></i>`).join('')}</div>
@@ -139,6 +142,7 @@ function vSituacao(){
    <div class="box"><h3>Viaturas</h3><ul class="lista">${dados.viaturas.map(v=>{const c=v.checklistHoje==='Regular'?'#2fbf71':v.checklistHoje==='Com irregularidades'?'#ff7a45':v.checklistHoje==='Pendente'?'#ffc83d':'#8a99b8';
      return `<li><span class="tag" style="--c:${c}">${v.checklistHoje==='Regular'?'✓':v.checklistHoje==='Com irregularidades'?'!':'·'}</span><span><b>${esc(v.id)}</b> ${esc(v.placa)} ${esc(v.modelo)}<br><small class="vazio">${esc(v.situacao)}. Checklist hoje: ${esc(v.checklistHoje)}${v.pare?'. PARE nos itens '+esc(v.pare):''}</small></span></li>`}).join('')||'<li class="vazio">Nenhuma viatura.</li>'}</ul></div>
   </div>`;
+  m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>detalheKpi(b.dataset.k));
   function atencao(){
     const L=[];
     exts.filter(e=>e.status==='vencido').forEach(e=>L.push(`<li><span class="tag" style="--c:#ff3b4a">X</span><span><b>${esc(e.id)}</b> ${esc(e.setor)}, ${esc(e.local)}. Recarga vencida em ${esc(fdata(e.validade))}</span></li>`));
@@ -151,6 +155,70 @@ function vSituacao(){
     dados.ocorrenciasRecentes.filter(o=>o.gravidade==='Alta').forEach(o=>L.push(`<li><span class="tag" style="--c:#ff3b4a">O</span><span>${esc(fdata(o.data))}. ${esc(o.tipo)}: ${esc(o.descricao)}</span></li>`));
     return L.slice(0,25);
   }
+}
+
+function modal(titulo,colunas,linhas,nota){
+  document.querySelector('.modal')?.remove();
+  const d=document.createElement('div');d.className='modal';d.setAttribute('role','dialog');
+  d.innerHTML=`<div><div class="ferr"><h3 style="margin:0">${esc(titulo)} <small class="vazio">(${linhas.length})</small></h3><span class="esp" style="flex:1"></span><input id="mq" placeholder="Buscar"><button id="mx">Fechar</button></div>${nota?`<p class="vazio">${esc(nota)}</p>`:''}<div class="tabela"><table><thead><tr>${colunas.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody id="mb"></tbody></table></div></div>`;
+  document.body.appendChild(d);
+  const des=()=>{const q=$('mq').value.trim().toLowerCase();const ls=linhas.filter(l=>!q||l.join(' ').toLowerCase().includes(q));
+    $('mb').innerHTML=ls.map(l=>'<tr>'+l.map(c=>/^https:\/\/(drive|docs)\.google\.com\//.test(c)?`<td><a href="${esc(c)}" target="_blank" rel="noopener noreferrer">Abrir</a></td>`:`<td>${esc(c)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${colunas.length}" class="vazio">Nada nesta lista.</td></tr>`};
+  $('mq').oninput=des;des();$('mx').onclick=()=>d.remove();d.onclick=e=>{if(e.target===d)d.remove()};
+  document.addEventListener('keydown',function f(e){if(e.key==='Escape'){d.remove();document.removeEventListener('keydown',f)}});
+}
+function detalheKpi(k){
+  const E=dados.extintores,cE=['Extintor','Setor','Local','Tipo','Validade','Última inspeção','Situação'];
+  const lE=l=>l.map(e=>[e.id,e.setor,e.local,(e.tipo+' '+e.cap).trim(),fdata(e.validade),fdata(e.ultima)||'Nunca',ST[e.status][0]+(e.nc?': '+e.nc:'')+(e.co2?' ('+e.co2+')':'')]);
+  const porSt=s=>E.filter(e=>e.status===s);
+  const F=(dados.equipe&&dados.equipe.faltantes)||[];
+  const Mod={ativos:['Extintores ativos',cE,lE(E.filter(e=>e.status!=='manutencao'))],ok:['Extintores em dia',cE,lE(porSt('ok'))],vencido:['Recarga vencida',cE,lE(porSt('vencido'))],
+    venc30:['Vencem em 30 dias',cE,lE(porSt('venc30'))],nc:['Com não conformidade',cE,lE(porSt('nc'))],atrasado:['Sem inspeção no mês',cE,lE(porSt('atrasado'))],co2:['CO₂ com pendência',cE,lE(porSt('co2'))],
+    feitosmes:['Inspecionados no mês',cE,lE(E.filter(e=>e.feitoMes))],
+    manutencao:['Equipamentos em manutenção',['Equipamento','Motivo','Destino','Desde','Reserva','Desvio'],dados.mntAberta.map(x=>[x.equip,x.motivo,x.destino,fdata(x.desde),x.reserva,x.desvio?'FORA DA ESPECIFICAÇÃO':''])],
+    mangueiras:['Mangueiras',['Mangueira','Setor','Abrigo','Próximo teste','Situação'],dados.mangueiras.map(x=>[x.id,x.setor,x.abrigo,fdata(x.teste),x.situacao])],
+    viaturas:['Checklists de viatura hoje',['Viatura','Placa','Modelo','Situação','Checklist hoje','Itens PARE'],dados.viaturas.map(v=>[v.id,v.placa,v.modelo,v.situacao,v.checklistHoje,v.pare])],
+    viagens:['Viagens em aberto',['Registro','Viatura','Condutor','Destino','Saída','Situação','Defeito'],dados.usoAberto.map(u=>[u.id,u.viatura,u.condutor,u.destino,fdata(u.saida),u.status,u.defeito?'SIM':''])],
+    pci:['Pontos PCI ainda sem inspeção',['Periodicidade','Tipo','ALA','Setor','Ponto','Responsável'],F.filter(f=>f[1]!=='Extintor'&&f[1]!=='Checklist da viatura').map(f=>[f[0],f[1],f[2],f[3],f[5],f[6]||'sem responsável'])],
+    pcinc:['Itens PCI não conformes no mês',['Data','Tipo','Ponto','Item','Observação','Foto'],dados.pciNcsTodos||[]],
+    oc:['Ocorrências no mês',['Data','Setor','Tipo','Gravidade','Descrição','Ação','Foto'],(dados.tabelas.find(t=>t.nome==='Ocorrências')||{linhas:[]}).linhas.filter(l=>l[0].slice(0,7)===dados.gerado.slice(0,7)).map(l=>[fdata(l[0]),...l.slice(1)])]};
+  const m=Mod[k];if(m)modal(m[0],m[1],m[2]);
+}
+const PER_COR={'Diária':'#ff3b4a','Semanal':'#ff9f43','Mensal':'#ffc83d'};
+function vEquipe(){
+  const m=$('m'),q=dados.equipe||{};
+  if(q.erro)return m.innerHTML=`<p class="erro">Não foi possível montar esta aba: ${esc(q.erro)}</p>`;
+  const F=q.faltantes||[],hoje=dados.gerado.slice(0,10);
+  const por=p=>F.filter(f=>f[0]===p);
+  const resumo=p=>(q.resumo||[]).filter(r=>r[0]===p).map(r=>`${esc(r[1])}: ${r[3]} de ${r[2]}`).join(' · ')||'nenhum item';
+  const alerta=p=>{const l=por(p),c=PER_COR[p];
+    const t={'Diária':'Diárias faltando hoje','Semanal':'Semanais faltando nesta semana','Mensal':'Mensais faltando neste mês'}[p];
+    return `<button class="kpi" data-p="${p}" style="--c:${l.length?c:'#2fbf71'}" title="Clique para ver a lista"><b>${l.length}</b><span>${t}</span><br><small class="vazio">${resumo(p)}</small></button>`};
+  m.innerHTML=`<div class="kpis">${['Diária','Semanal','Mensal'].map(alerta).join('')}${kpi(q.diasRestantes+' dias','Restam no mês para fechar as mensais','#4ea1ff')}${kpi(q.semResponsavel,'Itens faltantes sem responsável',q.semResponsavel?'#ff9f43':'#2fbf71')}</div>
+  <div class="cols"><div class="box" style="grid-column:1/-1"><h3>Progresso por bombeiro (mês)</h3><div class="tabela"><table><thead><tr><th>Bombeiro</th><th>Turno</th><th>Extintores feitos</th><th>Pontos PCI feitos</th><th>Checklists de viatura</th><th>Carga dele</th><th>Progresso da carga</th><th>Faltam</th></tr></thead><tbody>${
+   (q.equipe||[]).map(b=>{const pc=b.carteira?Math.round(b.feitos/b.carteira*100):0;return `<tr><td><b>${esc(b.nome)}</b></td><td>${esc(b.turno)}</td><td>${b.fezExt}</td><td>${b.fezPci}</td><td>${b.fezChk}</td><td>${b.carteira||'<span class="vazio">sem atribuição</span>'}</td>
+   <td style="min-width:150px">${b.carteira?`<div class="prog"><i style="width:${pc}%"></i></div>${b.feitos} de ${b.carteira} (${pc}%)`:''}</td><td>${b.pendentes?`<button data-b="${esc(b.id)}">${b.pendentes}: ${b.pendDiaria} diária(s), ${b.pendSemanal} semanal(is), ${b.pendMensal} mensal(is)</button>`:(b.carteira?'Em dia':'')}</td></tr>`}).join('')||'<tr><td colspan="8" class="vazio">Nenhum bombeiro cadastrado.</td></tr>'}</tbody></table></div>
+   <p class="vazio">"Feitos" conta o que cada um registrou no mês. "Carga" é o que está atribuído a ele na aba Responsáveis.</p></div></div>`;
+  m.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;modal({'Diária':'Diárias faltando hoje','Semanal':'Semanais faltando nesta semana','Mensal':'Mensais faltando neste mês'}[p],['Tipo','ALA','Setor','Item','Responsável'],por(p).map(f=>[f[1],f[2],f[3],f[5],f[6]||'sem responsável']),F.length>=700?'Mostrando os 700 primeiros.':'')});
+  m.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=(q.equipe.find(x=>x.id===b.dataset.b)||{}).nome;
+    modal('Faltando para '+n,['Periodicidade','Tipo','ALA','Setor','Item'],F.filter(f=>f[7].split(',').includes(b.dataset.b)).map(f=>[f[0],f[1],f[2],f[3],f[5]]))});
+}
+async function vResp(){
+  const m=$('m');m.innerHTML='<p class="vazio">Carregando...</p>';
+  let r;try{r=await api('painel',{op:'resp_quadro'})}catch(e){return m.innerHTML=`<p class="erro">${esc(e.message)}</p>`}
+  const Q=r.quadro,nome=Object.fromEntries(Q.bombeiros),adm=r.admin;
+  const nomes=ids=>ids.length?ids.map(i=>esc(nome[i]||i)).join(', '):'<span class="vazio">sem responsável</span>';
+  const opcoes=sel=>Q.bombeiros.map(([i,n])=>`<option value="${esc(i)}"${sel.includes(i)?' selected':''}>${esc(n)}</option>`).join('');
+  m.innerHTML=`<p class="vazio">Quem responde por cada ALA e setor. A linha "ALA inteira" vale para os setores que não têm responsável próprio. ${adm?'Você é administrador e pode alterar.':'Só administrador da brigada altera.'}</p>`+Q.areas.map(a=>`<section class="box" style="margin-bottom:16px"><h3>${esc(a.ala)}</h3>
+   <div class="ferr resp"><b>${esc(a.ala)} inteira:</b> ${nomes(a.inteira)}${adm?` <select multiple size="4" data-ala="${esc(a.ala)}" data-set="*">${opcoes(a.inteira)}</select><button data-sv="${esc(a.ala)}|*">Salvar</button>
+   <span style="flex:1"></span><select multiple size="4" data-dv="${esc(a.ala)}" title="Bombeiros que vão dividir os setores">${opcoes([])}</select><button data-dv2="${esc(a.ala)}">Dividir setores entre os selecionados</button>`:''}</div>
+   <div class="tabela"><table><thead><tr><th>Setor</th><th>Itens</th><th>Responsável(is)</th>${adm?'<th>Alterar</th>':''}</tr></thead><tbody>${a.setores.map(s=>`<tr><td>${esc(s.setor)}</td><td>${s.itens}</td><td>${nomes(s.resp)}</td>${adm?`<td class="resp"><select multiple size="3" data-ala="${esc(a.ala)}" data-set="${esc(s.setor)}">${opcoes(s.resp)}</select> <button data-sv="${esc(a.ala)}|${esc(s.setor)}">Salvar</button></td>`:''}</tr>`).join('')||'<tr><td colspan="4" class="vazio">Nenhum item nesta área.</td></tr>'}</tbody></table></div></section>`).join('');
+  const lerSel=(ala,set)=>[...m.querySelector(`select[data-ala="${CSS.escape(ala)}"][data-set="${CSS.escape(set)}"]`).selectedOptions].map(o=>o.value);
+  m.querySelectorAll('[data-sv]').forEach(b=>b.onclick=async()=>{const [ala,...r]=b.dataset.sv.split('|'),set=r.join('|');b.disabled=true;
+    try{await api('painel',{op:'resp_salvar',ala,setor:set,ids:lerSel(ala,set)});await atualizar(true)}catch(e){alert(e.message);b.disabled=false}});
+  m.querySelectorAll('[data-dv2]').forEach(b=>b.onclick=async()=>{const ala=b.dataset.dv2,ids=[...m.querySelector(`select[data-dv="${CSS.escape(ala)}"]`).selectedOptions].map(o=>o.value);
+    if(!ids.length)return alert('Selecione os bombeiros que vão dividir.');if(!confirm('Isso troca os responsáveis de todos os setores de '+ala+'. Continuar?'))return;
+    b.disabled=true;try{await api('painel',{op:'resp_dividir',ala,ids});await atualizar(true)}catch(e){alert(e.message);b.disabled=false}});
 }
 function vMapa(){
   const m=$('m'),exts=dados.extintores;
