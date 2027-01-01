@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>Fire Shield</title>
+<style>
+:root{--bg:#070a10;--card:#141b29;--card2:#1c2638;--ink:#f7f9fc;--mut:#b9c5d9;--line:#3b4864;--red:#d42a3a;--ok:#2fbf71;--v30:#ffc83d;--atr:#ff9f43;--co2:#b28dff;--nc:#ff7a45;--venc:#ff3b4a;--man:#4ea1ff;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+a{color:#8ec5ff}button,input,select{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:#6b7fa8}button.p{background:var(--red);border-color:var(--red)}button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--v30);outline-offset:2px}
+header{display:flex;align-items:center;gap:16px;padding:10px 20px;background:#0b0f17;border-bottom:4px solid var(--red);position:sticky;top:0;z-index:5}
+header h1{font-size:1.15rem;margin:0;white-space:nowrap}header .esp{flex:1}header small{color:var(--mut)}
+nav{display:flex;gap:4px}nav button{border-color:transparent;background:transparent;color:var(--mut)}nav button[aria-selected=true]{background:var(--card2);color:#fff;border-color:var(--line)}
+main{padding:20px;max-width:1500px;margin:auto}
+.login{max-width:380px;margin:12vh auto;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:24px}
+.login label{display:block;margin:10px 0 4px;color:var(--mut)}.login input,.login select{width:100%}.login button{width:100%;margin-top:16px}
+.erro{color:#ff8a94;min-height:1.4em;margin-top:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--card);border:2px solid var(--line);border-left:8px solid var(--c,#8a99b8);border-radius:10px;padding:12px}
+.kpi[data-k]{cursor:pointer;text-align:left;width:100%;font-weight:400}.kpi[data-k]:hover{border-color:#6b7fa8}.kpi b{display:block;font-size:2rem;line-height:1.1}.kpi span{color:var(--mut)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-top:20px}
+.box{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:14px}.box h3{margin:0 0 10px;font-size:1rem}
+.lista{list-style:none;margin:0;padding:0}.lista li{padding:7px 0;border-top:1px solid var(--line);display:flex;gap:8px;align-items:baseline}.lista li:first-child{border-top:0}
+.tag{display:inline-block;min-width:1.7em;text-align:center;border-radius:5px;padding:0 6px;font-weight:800;color:#0b0f17;background:var(--c)}
+.vazio{color:var(--mut)}
+.mapa{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-items:start}.setor h3{margin:0 0 8px;font-size:1rem}.tiles{display:flex;flex-wrap:wrap;gap:8px}
+.tile{min-width:92px;text-align:left;border:2px solid var(--c);background:var(--card);padding:6px 8px;border-radius:8px}
+.tile b{display:block}.tile small{color:var(--c);font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.chip{border-left:8px solid var(--c)}.chip[aria-pressed=true]{background:var(--card2);border-color:#fff}
+.gaveta{position:fixed;right:0;top:0;bottom:0;width:min(380px,100%);background:var(--card2);border-left:4px solid var(--c,var(--line));padding:20px;overflow:auto;z-index:8;box-shadow:-8px 0 24px #000a}
+.gaveta dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}.gaveta dt{color:var(--mut)}.gaveta dd{margin:0}
+.barras{display:flex;align-items:flex-end;gap:3px;height:120px}.barras i{flex:1;background:var(--man);min-height:2px;border-radius:2px 2px 0 0}
+.pilha{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0}.pilha i{display:block;height:100%}
+.ferr{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;align-items:center}
+.tabela{overflow:auto;max-height:68vh;border:2px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{position:sticky;top:0;background:var(--card2)}
+.modal{position:fixed;inset:0;background:#000b;z-index:9;display:flex;align-items:center;justify-content:center;padding:16px}.modal>div{background:var(--card);border:2px solid var(--line);border-radius:12px;max-width:1100px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:16px}
+.modal .tabela{max-height:none;flex:1}.prog{height:14px;background:var(--card2);border-radius:7px;overflow:hidden;margin:4px 0}.prog i{display:block;height:100%;background:var(--ok)}
+.al{border-left:6px solid var(--c);padding:6px 10px;margin:6px 0;background:var(--card2);border-radius:6px}.resp select{min-width:150px}
+@media print{header,nav,.ferr,button{display:none}}
+</style></head><body>
+<div id="abertura" style="display:none;position:fixed;inset:0;z-index:9999;background:#0b0a08;align-items:center;justify-content:center" role="presentation">
+<video id="abv" muted playsinline preload="auto" poster="abertura.jpg" style="width:100%;height:100%;object-fit:contain;background:#0b0a08"><source src="abertura.mp4" type="video/mp4"></video>
+<button id="abp" style="position:absolute;right:18px;bottom:22px;width:auto;margin:0;padding:10px 18px;background:rgba(0,0,0,.55);border:1px solid #c8a24a;color:#f7e7b6;border-radius:999px;cursor:pointer">Pular</button>
+<button id="abs" aria-label="Ligar o som" style="position:absolute;left:18px;bottom:22px;width:auto;margin:0;padding:10px 14px;background:rgba(0,0,0,.55);border:1px solid #c8a24a;color:#f7e7b6;border-radius:999px;cursor:pointer">Som</button>
+</div>
+<script>
+// Abertura com vídeo. Para desligar, troque ABERTURA_ATIVA por false.
+(function(){
+  const ABERTURA_ATIVA=true, el=document.getElementById('abertura');
+  let visto=false;try{visto=!!sessionStorage.getItem('abertura_painel')}catch(e){}
+  if(!ABERTURA_ATIVA||visto||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){el.remove();return}
+  try{sessionStorage.setItem('abertura_painel','1')}catch(e){}
+  const vd=document.getElementById('abv');let fechado=false;
+  const fim=()=>{if(fechado)return;fechado=true;try{vd.pause()}catch(e){}el.style.transition='opacity .45s';el.style.opacity='0';setTimeout(()=>el.remove(),500)};
+  el.style.display='flex';vd.onended=fim;vd.onerror=fim;
+  document.getElementById('abp').onclick=e=>{e.stopPropagation();fim()};
+  document.getElementById('abs').onclick=e=>{e.stopPropagation();vd.muted=!vd.muted;e.target.textContent=vd.muted?'Som':'Mudo'};
+  el.onclick=fim;setTimeout(fim,7000);
+  const p=vd.play();if(p&&p.catch)p.catch(fim);
+})();
+</script>
+
+<div id="app"></div>
+<script>
+const $=id=>document.getElementById(id), app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const ST={ok:['Em dia','#2fbf71','✓'],venc30:['Vence em 30 dias','#ffc83d','V'],atrasado:['Sem inspeção no mês','#ff9f43','A'],co2:['CO₂ pendente','#b28dff','C'],
+  nc:['Não conformidade','#ff7a45','N'],vencido:['Recarga vencida','#ff3b4a','X'],manutencao:['Em manutenção','#4ea1ff','M']};
+const ORDEM=['vencido','nc','atrasado','co2','venc30','manutencao','ok'];
+let cfg=get('cfg_painel')||(()=>{const c=get('cfg');return c&&c.url&&c.chave?{url:c.url,chave:c.chave}:null})();
+let sessao=null, dados=null, aba='situacao', filtroSt=null, timer=null, tabSel=0;
+const fdata=s=>{if(!s)return'';const [d,h]=s.split(' ');const [a,m,x]=d.split('-');return x+'/'+m+'/'+a+(h?' '+h:'')};
+async function api(acao,dados){
+  const r=await fetch(cfg.url,{method:'POST',body:JSON.stringify({chave:cfg.chave,acao,dados:{token:crypto.randomUUID(),...(sessao||{}),...dados}})});
+  const j=await r.json();if(!j.ok)throw new Error(j.erro||'Falha');return j;
+}
+function telaConfig(msg){
+  app.innerHTML=`<div class="login"><h2>Fire Shield</h2><p>Informe os dados do servidor. Eles ficam só neste navegador.</p>
+  <label>URL do Apps Script<input id="u" autocomplete="off"></label><label>Chave do app<input id="c" type="password" autocomplete="off"></label>
+  <div class="erro" id="e">${esc(msg||'')}</div><button class="p" id="s">Salvar</button></div>`;
+  $('s').onclick=()=>{const url=$('u').value.trim(),chave=$('c').value.trim();
+    if(!url.startsWith('https://script.google.com/')||!chave)return $('e').textContent='Preencha a URL do Apps Script e a chave.';
+    cfg={url,chave};localStorage.setItem('cfg_painel',JSON.stringify(cfg));telaLogin()};
+}
+async function telaLogin(msg){
+  if(!cfg)return telaConfig();
+  app.innerHTML='<div class="login"><p>Carregando...</p></div>';
+  let us=[];try{us=(await api('uso',{op:'usuarios'})).usuarios}catch(e){return telaConfig('Não foi possível falar com o servidor: '+e.message)}
+  app.innerHTML=`<div class="login"><h2>Fire Shield</h2><label>Seu nome<select id="us"><option value="">Escolha</option>${us.map(([i,n])=>`<option value="${esc(i)}">${esc(n)}</option>`).join('')}</select></label>
+  <label>PIN<input id="pn" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+  <div class="erro" id="e">${esc(msg||'')}</div><button class="p" id="s">Entrar</button><button id="cf" style="background:none;border:0;color:var(--mut)">Alterar servidor</button></div>`;
+  $('cf').onclick=()=>{localStorage.removeItem('cfg_painel');cfg=null;telaConfig()};
+  const entrar=async()=>{
+    if(!$('us').value||!$('pn').value)return $('e').textContent='Escolha o nome e digite o PIN.';
+    sessao={usuario:$('us').value,pin:$('pn').value};$('s').disabled=true;$('e').textContent='Entrando...';
+    try{dados=await api('painel',{op:'dados'});montar();agendar()}
+    catch(e){sessao=null;$('s').disabled=false;$('pn').value='';$('e').textContent=e.message}
+  };
+  $('s').onclick=entrar;$('pn').onkeydown=e=>{if(e.key==='Enter')entrar()};
+}
+function agendar(){clearInterval(timer);timer=setInterval(()=>{if(!document.hidden&&sessao)atualizar(true)},120000)}
+async function atualizar(silencioso){
+  const b=$('at');if(b)b.disabled=true;
+  try{dados=await api('painel',{op:'dados'});montar()}
+  catch(e){if(!silencioso)alert('Não foi possível atualizar: '+e.message);if(b)b.disabled=false}
+}
+function sair(){clearInterval(timer);sessao=null;dados=null;telaLogin()}
+function montar(){
+  const k=dados.kpis;
+  app.innerHTML=`<header><h1>Fire Shield</h1><nav role="tablist">${[['situacao','Situação'],['mapa','Mapa de extintores'],['tabelas','Tabelas'],['equipe','Equipe e alertas'],['resp','Responsáveis'],['relatorios','Relatórios']]
+    .map(([i,t])=>`<button role="tab" aria-selected="${aba===i}" data-a="${i}">${t}</button>`).join('')}</nav><span class="esp"></span>
+    <small>${esc(dados.usuario.nome)}. Atualizado ${esc(fdata(dados.gerado))}</small><button id="at">Atualizar</button><button id="sx">Sair</button></header><main id="m"></main>`;
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{aba=b.dataset.a;montar()});
+  $('at').onclick=()=>atualizar(false);$('sx').onclick=sair;
+  ({situacao:vSituacao,mapa:vMapa,tabelas:vTabelas,equipe:vEquipe,resp:vResp,relatorios:vRelatorios})[aba]();
+}
+const kpi=(n,t,c,k)=>k?`<button class="kpi" data-k="${k}" style="--c:${c}" title="Clique para ver os detalhes"><b>${esc(n)}</b><span>${esc(t)}</span></button>`:`<div class="kpi" style="--c:${c}"><b>${esc(n)}</b><span>${esc(t)}</span></div>`;
+function vSituacao(){
+  const k=dados.kpis,m=$('m');
+  const sev=(n,ruim)=>n>0?ruim:'#2fbf71';
+  const exts=dados.extintores;
+  const crit=exts.filter(e=>['vencido','nc'].includes(e.status));
+  const pilha=ORDEM.map(s=>[s,exts.filter(e=>e.status===s).length]).filter(x=>x[1]);
+  const max=Math.max(1,...dados.serie.map(x=>x[1]));
+  m.innerHTML=`<div class="kpis">
+    ${kpi(k.extintoresAtivos,'Extintores ativos','#8a99b8','ativos')}${kpi(k.ok,'Em dia','#2fbf71','ok')}
+    ${kpi(k.vencidos,'Recarga vencida',sev(k.vencidos,'#ff3b4a'),'vencido')}${kpi(k.venc30,'Vencem em 30 dias',sev(k.venc30,'#ffc83d'),'venc30')}
+    ${kpi(k.naoConformes,'Com não conformidade',sev(k.naoConformes,'#ff7a45'),'nc')}${kpi(k.atrasados,'Sem inspeção no mês',sev(k.atrasados,'#ff9f43'),'atrasado')}
+    ${kpi(k.inspecionadosNoMes+' de '+k.extintoresAtivos,'Inspecionados no mês','#4ea1ff','feitosmes')}${kpi(k.co2Pendentes,'CO₂ com pendência',sev(k.co2Pendentes,'#b28dff'),'co2')}
+    ${kpi(k.manutencoesAbertas,'Equipamentos em manutenção',sev(k.manutencoesAbertas,'#4ea1ff'),'manutencao')}${kpi(k.mangueirasPendentes+' de '+k.mangueiras,'Mangueiras com pendência',sev(k.mangueirasPendentes,'#ffc83d'),'mangueiras')}
+    ${kpi(k.checklistsHoje+' de '+k.viaturasEmServico,'Checklists de viatura hoje',sev(k.checklistsPendentes,'#ffc83d'),'viaturas')}${kpi(k.viagensAbertas,'Viagens em aberto','#2ec4d6','viagens')}
+    ${kpi(k.pciPendentes,'Pontos PCI sem inspeção no mês',sev(k.pciPendentes,'#ffc83d'),'pci')}${kpi(k.pciNaoConformes,'Itens PCI não conformes no mês',sev(k.pciNaoConformes,'#ff3b4a'),'pcinc')}${kpi(k.ocorrenciasMes,'Ocorrências no mês ('+k.ocorrenciasAltas+' de gravidade alta)',sev(k.ocorrenciasAltas,'#ff3b4a'),'oc')}</div>
+  <div class="cols">
+   <div class="box"><h3>Atenção agora</h3><ul class="lista">${atencao().join('')||'<li class="vazio">Nada crítico no momento.</li>'}</ul></div>
+   <div class="box"><h3>Situação dos extintores</h3><div class="pilha">${pilha.map(([s,n])=>`<i style="width:${n/Math.max(1,exts.length)*100}%;background:${ST[s][1]}" title="${ST[s][0]}: ${n}"></i>`).join('')}</div>
+     <ul class="lista">${pilha.map(([s,n])=>`<li><span class="tag" style="--c:${ST[s][1]}">${ST[s][2]}</span>${esc(ST[s][0])}<b style="margin-left:auto">${n}</b></li>`).join('')}</ul>
+     <h3 style="margin-top:16px">Inspeções por dia (30 dias)</h3><div class="barras" role="img" aria-label="Inspeções por dia">${dados.serie.map(([d,n])=>`<i style="height:${n/max*100}%" title="${fdata(d)}: ${n}"></i>`).join('')}</div></div>
+   <div class="box"><h3>Viaturas</h3><ul class="lista">${dados.viaturas.map(v=>{const c=v.checklistHoje==='Regular'?'#2fbf71':v.checklistHoje==='Com irregularidades'?'#ff7a45':v.checklistHoje==='Pendente'?'#ffc83d':'#8a99b8';
+     return `<li><span class="tag" style="--c:${c}">${v.checklistHoje==='Regular'?'✓':v.checklistHoje==='Com irregularidades'?'!':'·'}</span><span><b>${esc(v.id)}</b> ${esc(v.placa)} ${esc(v.modelo)}<br><small class="vazio">${esc(v.situacao)}. Checklist hoje: ${esc(v.checklistHoje)}${v.pare?'. PARE nos itens '+esc(v.pare):''}</small></span></li>`}).join('')||'<li class="vazio">Nenhuma viatura.</li>'}</ul></div>
+  </div>`;
+  m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>detalheKpi(b.dataset.k));
+  function atencao(){
+    const L=[];
+    exts.filter(e=>e.status==='vencido').forEach(e=>L.push(`<li><span class="tag" style="--c:#ff3b4a">X</span><span><b>${esc(e.id)}</b> ${esc(e.setor)}, ${esc(e.local)}. Recarga vencida em ${esc(fdata(e.validade))}</span></li>`));
+    exts.filter(e=>e.status==='nc').forEach(e=>L.push(`<li><span class="tag" style="--c:#ff7a45">N</span><span><b>${esc(e.id)}</b> ${esc(e.setor)}. ${esc(e.nc)}</span></li>`));
+    dados.viaturas.filter(v=>v.pare).forEach(v=>L.push(`<li><span class="tag" style="--c:#ff3b4a">!</span><span><b>${esc(v.id)}</b>: checklist com item PARE ${esc(v.pare)}</span></li>`));
+    dados.usoAberto.filter(u=>u.defeito).forEach(u=>L.push(`<li><span class="tag" style="--c:#ff3b4a">!</span><span><b>${esc(u.viatura)}</b> voltou com defeito (${esc(u.id)}, ${esc(u.condutor)})</span></li>`));
+    (dados.pciNcs||[]).forEach(n=>L.push(`<li><span class="tag" style="--c:#ff3b4a">P</span><span><b>${esc(n[1])}</b> ${esc(n[2])}, item ${esc(n[3])}. ${esc(n[4])} (${esc(n[0])})</span></li>`));
+    dados.mntAberta.forEach(x=>L.push(`<li><span class="tag" style="--c:#4ea1ff">M</span><span><b>${esc(x.equip)}</b> em manutenção desde ${esc(fdata(x.desde))}. ${esc(x.motivo)}${x.reserva?'. Reserva '+esc(x.reserva):''}${x.desvio?' <b style="color:#ff5a67">FORA DA ESPECIFICAÇÃO (carga de incêndio).</b>':''}</span></li>`));
+    dados.usoAberto.filter(u=>!u.defeito).forEach(u=>L.push(`<li><span class="tag" style="--c:#2ec4d6">U</span><span><b>${esc(u.viatura)}</b> ${esc(u.status)}. ${esc(u.condutor)} para ${esc(u.destino)} (${esc(u.id)})</span></li>`));
+    dados.ocorrenciasRecentes.filter(o=>o.gravidade==='Alta').forEach(o=>L.push(`<li><span class="tag" style="--c:#ff3b4a">O</span><span>${esc(fdata(o.data))}. ${esc(o.tipo)}: ${esc(o.descricao)}</span></li>`));
+    return L.slice(0,25);
+  }
+}
+
+function modal(titulo,colunas,linhas,nota){
+  document.querySelector('.modal')?.remove();
+  const d=document.createElement('div');d.className='modal';d.setAttribute('role','dialog');
+  d.innerHTML=`<div><div class="ferr"><h3 style="margin:0">${esc(titulo)} <small class="vazio">(${linhas.length})</small></h3><span class="esp" style="flex:1"></span><input id="mq" placeholder="Buscar"><button id="mx">Fechar</button></div>${nota?`<p class="vazio">${esc(nota)}</p>`:''}<div class="tabela"><table><thead><tr>${colunas.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody id="mb"></tbody></table></div></div>`;
+  document.body.appendChild(d);
+  const des=()=>{const q=$('mq').value.trim().toLowerCase();const ls=linhas.filter(l=>!q||l.join(' ').toLowerCase().includes(q));
+    $('mb').innerHTML=ls.map(l=>'<tr>'+l.map(c=>/^https:\/\/(drive|docs)\.google\.com\//.test(c)?`<td><a href="${esc(c)}" target="_blank" rel="noopener noreferrer">Abrir</a></td>`:`<td>${esc(c)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${colunas.length}" class="vazio">Nada nesta lista.</td></tr>`};
+  $('mq').oninput=des;des();$('mx').onclick=()=>d.remove();d.onclick=e=>{if(e.target===d)d.remove()};
+  document.addEventListener('keydown',function f(e){if(e.key==='Escape'){d.remove();document.removeEventListener('keydown',f)}});
+}
+function detalheKpi(k){
+  const E=dados.extintores,cE=['Extintor','Setor','Local','Tipo','Validade','Última inspeção','Situação'];
+  const lE=l=>l.map(e=>[e.id,e.setor,e.local,(e.tipo+' '+e.cap).trim(),fdata(e.validade),fdata(e.ultima)||'Nunca',ST[e.status][0]+(e.nc?': '+e.nc:'')+(e.co2?' ('+e.co2+')':'')]);
+  const porSt=s=>E.filter(e=>e.status===s);
+  const F=(dados.equipe&&dados.equipe.faltantes)||[];
+  const Mod={ativos:['Extintores ativos',cE,lE(E.filter(e=>e.status!=='manutencao'))],ok:['Extintores em dia',cE,lE(porSt('ok'))],vencido:['Recarga vencida',cE,lE(porSt('vencido'))],
+    venc30:['Vencem em 30 dias',cE,lE(porSt('venc30'))],nc:['Com não conformidade',cE,lE(porSt('nc'))],atrasado:['Sem inspeção no mês',cE,lE(porSt('atrasado'))],co2:['CO₂ com pendência',cE,lE(porSt('co2'))],
+    feitosmes:['Inspecionados no mês',cE,lE(E.filter(e=>e.feitoMes))],
+    manutencao:['Equipamentos em manutenção',['Equipamento','Motivo','Destino','Desde','Reserva','Desvio'],dados.mntAberta.map(x=>[x.equip,x.motivo,x.destino,fdata(x.desde),x.reserva,x.desvio?'FORA DA ESPECIFICAÇÃO':''])],
+    mangueiras:['Mangueiras',['Mangueira','Setor','Abrigo','Próximo teste','Situação'],dados.mangueiras.map(x=>[x.id,x.setor,x.abrigo,fdata(x.teste),x.situacao])],
+    viaturas:['Checklists de viatura hoje',['Viatura','Placa','Modelo','Situação','Checklist hoje','Itens PARE'],dados.viaturas.map(v=>[v.id,v.placa,v.modelo,v.situacao,v.checklistHoje,v.pare])],
+    viagens:['Viagens em aberto',['Registro','Viatura','Condutor','Destino','Saída','Situação','Defeito'],dados.usoAberto.map(u=>[u.id,u.viatura,u.condutor,u.destino,fdata(u.saida),u.status,u.defeito?'SIM':''])],
+    pci:['Pontos PCI ainda sem inspeção',['Periodicidade','Tipo','ALA','Setor','Ponto','Responsável'],F.filter(f=>f[1]!=='Extintor'&&f[1]!=='Checklist da viatura').map(f=>[f[0],f[1],f[2],f[3],f[5],f[6]||'sem responsável'])],
+    pcinc:['Itens PCI não conformes no mês',['Data','Tipo','Ponto','Item','Observação','Foto'],dados.pciNcsTodos||[]],
+    oc:['Ocorrências no mês',['Data','Setor','Tipo','Gravidade','Descrição','Ação','Foto'],(dados.tabelas.find(t=>t.nome==='Ocorrências')||{linhas:[]}).linhas.filter(l=>l[0].slice(0,7)===dados.gerado.slice(0,7)).map(l=>[fdata(l[0]),...l.slice(1)])]};
+  const m=Mod[k];if(m)modal(m[0],m[1],m[2]);
+}
+const PER_COR={'Diária':'#ff3b4a','Semanal':'#ff9f43','Mensal':'#ffc83d'};
+function vEquipe(){
+  const m=$('m'),q=dados.equipe||{};
+  if(q.erro)return m.innerHTML=`<p class="erro">Não foi possível montar esta aba: ${esc(q.erro)}</p>`;
+  const F=q.faltantes||[],hoje=dados.gerado.slice(0,10);
+  const por=p=>F.filter(f=>f[0]===p);
+  const resumo=p=>(q.resumo||[]).filter(r=>r[0]===p).map(r=>`${esc(r[1])}: ${r[3]} de ${r[2]}`).join(' · ')||'nenhum item';
+  const alerta=p=>{const l=por(p),c=PER_COR[p];
+    const t={'Diária':'Diárias faltando hoje','Semanal':'Semanais faltando nesta semana','Mensal':'Mensais faltando neste mês'}[p];
+    return `<button class="kpi" data-p="${p}" style="--c:${l.length?c:'#2fbf71'}" title="Clique para ver a lista"><b>${l.length}</b><span>${t}</span><br><small class="vazio">${resumo(p)}</small></button>`};
+  m.innerHTML=`<div class="kpis">${['Diária','Semanal','Mensal'].map(alerta).join('')}${kpi(q.diasRestantes+' dias','Restam no mês para fechar as mensais','#4ea1ff')}${kpi(q.semResponsavel,'Itens faltantes sem responsável',q.semResponsavel?'#ff9f43':'#2fbf71')}</div>
+  <div class="cols"><div class="box" style="grid-column:1/-1"><h3>Progresso por bombeiro (mês)</h3><div class="tabela"><table><thead><tr><th>Bombeiro</th><th>Turno</th><th>Extintores feitos</th><th>Pontos PCI feitos</th><th>Checklists de viatura</th><th>Carga dele</th><th>Progresso da carga</th><th>Faltam</th></tr></thead><tbody>${
+   (q.equipe||[]).map(b=>{const pc=b.carteira?Math.round(b.feitos/b.carteira*100):0;return `<tr><td><b>${esc(b.nome)}</b></td><td>${esc(b.turno)}</td><td>${b.fezExt}</td><td>${b.fezPci}</td><td>${b.fezChk}</td><td>${b.carteira||'<span class="vazio">sem atribuição</span>'}</td>
+   <td style="min-width:150px">${b.carteira?`<div class="prog"><i style="width:${pc}%"></i></div>${b.feitos} de ${b.carteira} (${pc}%)`:''}</td><td>${b.pendentes?`<button data-b="${esc(b.id)}">${b.pendentes}: ${b.pendDiaria} diária(s), ${b.pendSemanal} semanal(is), ${b.pendMensal} mensal(is)</button>`:(b.carteira?'Em dia':'')}</td></tr>`}).join('')||'<tr><td colspan="8" class="vazio">Nenhum bombeiro cadastrado.</td></tr>'}</tbody></table></div>
+   <p class="vazio">"Feitos" conta o que cada um registrou no mês. "Carga" é o que está atribuído a ele na aba Responsáveis.</p></div></div>`;
+  m.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;modal({'Diária':'Diárias faltando hoje','Semanal':'Semanais faltando nesta semana','Mensal':'Mensais faltando neste mês'}[p],['Tipo','ALA','Setor','Item','Responsável'],por(p).map(f=>[f[1],f[2],f[3],f[5],f[6]||'sem responsável']),F.length>=700?'Mostrando os 700 primeiros.':'')});
+  m.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=(q.equipe.find(x=>x.id===b.dataset.b)||{}).nome;
+    modal('Faltando para '+n,['Periodicidade','Tipo','ALA','Setor','Item'],F.filter(f=>f[7].split(',').includes(b.dataset.b)).map(f=>[f[0],f[1],f[2],f[3],f[5]]))});
+}
+async function vResp(){
+  const m=$('m');m.innerHTML='<p class="vazio">Carregando...</p>';
+  let r;try{r=await api('painel',{op:'resp_quadro'})}catch(e){return m.innerHTML=`<p class="erro">${esc(e.message)}</p>`}
+  const Q=r.quadro,nome=Object.fromEntries(Q.bombeiros),adm=r.admin;
+  const nomes=ids=>ids.length?ids.map(i=>esc(nome[i]||i)).join(', '):'<span class="vazio">sem responsável</span>';
+  const opcoes=sel=>Q.bombeiros.map(([i,n])=>`<option value="${esc(i)}"${sel.includes(i)?' selected':''}>${esc(n)}</option>`).join('');
+  m.innerHTML=`<p class="vazio">Quem responde por cada ALA e setor. A linha "ALA inteira" vale para os setores que não têm responsável próprio. ${adm?'Você é administrador e pode alterar.':'Só administrador da brigada altera.'}</p>`+Q.areas.map(a=>`<section class="box" style="margin-bottom:16px"><h3>${esc(a.ala)}</h3>
+   <div class="ferr resp"><b>${esc(a.ala)} inteira:</b> ${nomes(a.inteira)}${adm?` <select multiple size="4" data-ala="${esc(a.ala)}" data-set="*">${opcoes(a.inteira)}</select><button data-sv="${esc(a.ala)}|*">Salvar</button>
+   <span style="flex:1"></span><select multiple size="4" data-dv="${esc(a.ala)}" title="Bombeiros que vão dividir os setores">${opcoes([])}</select><button data-dv2="${esc(a.ala)}">Dividir setores entre os selecionados</button>`:''}</div>
+   <div class="tabela"><table><thead><tr><th>Setor</th><th>Itens</th><th>Responsável(is)</th>${adm?'<th>Alterar</th>':''}</tr></thead><tbody>${a.setores.map(s=>`<tr><td>${esc(s.setor)}</td><td>${s.itens}</td><td>${nomes(s.resp)}</td>${adm?`<td class="resp"><select multiple size="3" data-ala="${esc(a.ala)}" data-set="${esc(s.setor)}">${opcoes(s.resp)}</select> <button data-sv="${esc(a.ala)}|${esc(s.setor)}">Salvar</button></td>`:''}</tr>`).join('')||'<tr><td colspan="4" class="vazio">Nenhum item nesta área.</td></tr>'}</tbody></table></div></section>`).join('');
+  const lerSel=(ala,set)=>[...m.querySelector(`select[data-ala="${CSS.escape(ala)}"][data-set="${CSS.escape(set)}"]`).selectedOptions].map(o=>o.value);
+  m.querySelectorAll('[data-sv]').forEach(b=>b.onclick=async()=>{const [ala,...r]=b.dataset.sv.split('|'),set=r.join('|');b.disabled=true;
+    try{await api('painel',{op:'resp_salvar',ala,setor:set,ids:lerSel(ala,set)});await atualizar(true)}catch(e){alert(e.message);b.disabled=false}});
+  m.querySelectorAll('[data-dv2]').forEach(b=>b.onclick=async()=>{const ala=b.dataset.dv2,ids=[...m.querySelector(`select[data-dv="${CSS.escape(ala)}"]`).selectedOptions].map(o=>o.value);
+    if(!ids.length)return alert('Selecione os bombeiros que vão dividir.');if(!confirm('Isso troca os responsáveis de todos os setores de '+ala+'. Continuar?'))return;
+    b.disabled=true;try{await api('painel',{op:'resp_dividir',ala,ids});await atualizar(true)}catch(e){alert(e.message);b.disabled=false}});
+}
+function vMapa(){
+  const m=$('m'),exts=dados.extintores;
+  const chips=ORDEM.map(s=>`<button class="chip" data-s="${s}" style="--c:${ST[s][1]}" aria-pressed="${filtroSt===s}">${ST[s][0]} (${exts.filter(e=>e.status===s).length})</button>`).join('');
+  const lista=exts.filter(e=>!filtroSt||e.status===filtroSt);
+  const setores={};lista.forEach(e=>(setores[e.setor]=setores[e.setor]||[]).push(e));
+  const pior=l=>Math.min(...l.map(e=>ORDEM.indexOf(e.status)));
+  m.innerHTML=`<div class="chips">${chips}<button id="lf">Limpar filtro</button></div>`+(Object.keys(setores).length?'<div class="mapa">'+Object.entries(setores)
+    .sort((a,b)=>pior(a[1])-pior(b[1])||a[0].localeCompare(b[0])).map(([s,l])=>`<section class="box"><h3>${esc(s)} <small class="vazio">${l.length} extintor(es)</small></h3><div class="tiles">${
+      l.map(e=>`<button class="tile" data-id="${esc(e.id)}" style="--c:${ST[e.status][1]}" title="${esc(ST[e.status][0])}"><b>${esc(e.id)}</b><small>${ST[e.status][2]} ${esc(e.tipo)}</small></button>`).join('')}</div></section>`).join('')+'</div>'
+    :'<p class="vazio">Nenhum extintor neste filtro.</p>');
+  m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{filtroSt=filtroSt===b.dataset.s?null:b.dataset.s;vMapa()});
+  $('lf').onclick=()=>{filtroSt=null;vMapa()};
+  m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>gaveta(exts.find(e=>e.id===b.dataset.id)));
+}
+function gaveta(e){
+  document.querySelector('.gaveta')?.remove();
+  const g=document.createElement('aside');g.className='gaveta';g.style.setProperty('--c',ST[e.status][1]);
+  g.innerHTML=`<button id="fx" style="float:right">Fechar</button><h2>${esc(e.id)}</h2><p><span class="tag" style="--c:${ST[e.status][1]}">${ST[e.status][2]}</span> ${esc(ST[e.status][0])}</p>
+  <dl><dt>Setor</dt><dd>${esc(e.setor)}</dd><dt>Local</dt><dd>${esc(e.local)||'-'}</dd><dt>Tipo</dt><dd>${esc(e.tipo)} ${esc(e.cap)}</dd>
+  <dt>Validade da recarga</dt><dd>${esc(fdata(e.validade))||'-'}</dd><dt>Última inspeção</dt><dd>${esc(fdata(e.ultima))||'Nunca'}</dd>
+  <dt>Não conformidades</dt><dd>${esc(e.nc)||'Nenhuma'}</dd>${e.co2?`<dt>CO₂</dt><dd>${esc(e.co2)}</dd>`:''}</dl>`;
+  document.body.appendChild(g);$('fx').onclick=()=>g.remove();
+}
+function vTabelas(){
+  const m=$('m'),T=dados.tabelas;
+  m.innerHTML=`<div class="ferr"><select id="ts">${T.map((t,i)=>`<option value="${i}"${i===tabSel?' selected':''}>${esc(t.nome)}</option>`).join('')}</select>
+    <input id="bq" placeholder="Buscar" style="min-width:220px"><label>De <input id="d1" type="date"></label><label>Até <input id="d2" type="date"></label>
+    <button id="csv">Exportar CSV</button><span id="qt" class="vazio"></span></div><div class="tabela" id="tb"></div>
+    <p class="vazio">Mostra os ${T[0]?400:0} registros mais recentes de cada tabela. Para períodos maiores, use a planilha.</p>`;
+  const desenhar=()=>{
+    const t=T[$('ts').value],q=$('bq').value.trim().toLowerCase(),a=$('d1').value,b=$('d2').value;
+    const ls=t.linhas.filter(l=>(!q||l.join(' ').toLowerCase().includes(q))&&(!a||l[0].slice(0,10)>=a)&&(!b||l[0].slice(0,10)<=b));
+    $('qt').textContent=ls.length+' de '+t.linhas.length+' registros';
+    $('tb').innerHTML=`<table><thead><tr>${t.colunas.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ls.map(l=>'<tr>'+l.map((c,i)=>
+      /^https:\/\/(drive|docs)\.google\.com\//.test(c)?`<td><a href="${esc(c)}" target="_blank" rel="noopener noreferrer">Abrir</a></td>`:`<td>${esc(i===0?fdata(c):c)}</td>`).join('')+'</tr>').join('')||'<tr><td colspan="9" class="vazio">Nenhum registro.</td></tr>'}</tbody></table>`;
+    $('csv').onclick=()=>{const lin=[t.colunas,...ls].map(r=>r.map(c=>{c=String(c);if(/^[=+\-@\t\r]/.test(c))c="'"+c;return '"'+c.replace(/"/g,'""')+'"'}).join(';'));
+      const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob(['\ufeff'+lin.join('\r\n')],{type:'text/csv'}));a2.download=t.nome.replace(/\W+/g,'_')+'.csv';a2.click()};
+  };
+  $('ts').onchange=()=>{tabSel=+$('ts').value;desenhar()};['bq','d1','d2'].forEach(i=>$(i).oninput=desenhar);desenhar();
+}
+function vRelatorios(){
+  const m=$('m'),h=new Date(),mes=String(h.getMonth()+1).padStart(2,'0')+'/'+h.getFullYear();
+  m.innerHTML=`<div class="box" style="max-width:640px"><h3>Gerar PDF</h3><p>Os arquivos são salvos no Drive, na pasta <b>Brigada - Relatorios</b>. A geração leva de 20 a 60 segundos.</p>
+  <label>Mês (MM/AAAA) <input id="ms" value="${mes}" maxlength="7" style="width:110px"></label>
+  <div class="ferr" style="margin-top:12px"><button class="p" id="g1">Relatório mensal</button><button id="g3">Inspeções de extintores (detalhado, sem repetidos)</button><button id="g2">Folhas de checklist das viaturas</button><button id="g4">Check list do gerador de emergência</button><button id="g5">Check list das pranchas rígidas (por ALA)</button><button id="g8">Check list semanal da casa de bombas (trimestre)</button><button id="g7">Check list das botoeiras do alarme (por ALA)</button><button id="g6">Check list dos hidrantes e abrigos (por ALA)</button></div>
+  <label style="margin-top:10px">Setor, só para as inspeções de extintores (opcional) <input id="stf" maxlength="60" style="width:200px"></label>
+  <div id="rs" role="status"></div><p class="vazio">Quem abrir o link precisa ter acesso à pasta no Drive. Compartilhe a pasta com a segurança do trabalho.</p></div>`;
+  const gerar=async(op,b)=>{
+    const vazio=op==='pdf_gerador'?'Nenhum teste do gerador registrado neste mês.':op==='pdf_pranchas'?'Nenhuma inspeção de prancha rígida registrada neste mês.':op==='pdf_hidrantes'?'Nenhuma inspeção de hidrante registrada neste mês.':op==='pdf_botoeiras'?'Nenhuma inspeção de botoeira registrada neste mês.':op==='pdf_bombas'?'Nenhuma inspeção da casa de bombas neste trimestre.':'Nenhuma viatura com checklist configurado.';
+    const mes=$('ms').value.trim();
+    if(!/^(0[1-9]|1[0-2])\/\d{4}$/.test(mes))return $('rs').textContent='Use o formato MM/AAAA.';
+    b.disabled=true;$('rs').textContent='Gerando, aguarde...';
+    try{const r=await api('painel',{op,mes,setor:$('stf').value.trim()});$('rs').innerHTML=r.links.length?r.links.map(l=>`<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a></p>`).join(''):vazio}
+    catch(e){$('rs').textContent='Não foi possível gerar: '+e.message}
+    b.disabled=false;
+  };
+  $('g1').onclick=()=>gerar('pdf_relatorio',$('g1'));$('g3').onclick=()=>gerar('pdf_inspecoes',$('g3'));$('g2').onclick=()=>gerar('pdf_folhas',$('g2'));$('g4').onclick=()=>gerar('pdf_gerador',$('g4'));$('g5').onclick=()=>gerar('pdf_pranchas',$('g5'));$('g6').onclick=()=>gerar('pdf_hidrantes',$('g6'));$('g7').onclick=()=>gerar('pdf_botoeiras',$('g7'));$('g8').onclick=()=>gerar('pdf_bombas',$('g8'));
+}
+telaLogin();
+</script></body></html>
