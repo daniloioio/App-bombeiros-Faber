@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<title>Brigada Faber-Castell</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone-192.png">
+<style>
+:root{--bg:#070a10;--card:#141b29;--card2:#1c2638;--ink:#f7f9fc;--mut:#b9c5d9;--line:#5a6b8f;--red:#d42a3a;--ok:#2fbf71;--warn:#ffc83d;--bad:#ff5a67;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+header{background:#0b0f17;color:#fff;padding:12px 16px;border-bottom:4px solid var(--red)}header b{font-size:1.3rem;letter-spacing:.2px}
+#status{color:var(--mut);font-size:.85rem;margin-top:2px}
+main{max-width:34rem;margin:auto;padding:16px}
+h2{margin:.3rem 0 .8rem}a{color:#8ec5ff}
+button,input,textarea,select{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;width:100%;min-height:48px;margin-bottom:10px}
+select{padding-right:6px}
+button{font-weight:700;cursor:pointer}button:active{filter:brightness(1.25)}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.main{background:var(--red);border-color:var(--red);color:#fff}
+input[type=checkbox]{width:auto;min-height:0;margin-right:8px;transform:scale(1.4)}
+fieldset{border:2px solid var(--line);border-radius:10px;margin:10px 0;padding:10px}fieldset.pare{border-color:var(--bad)}legend{padding:0 6px}
+.tag-pare{color:var(--bad)}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grade .main{margin:0;min-height:96px;display:flex;align-items:flex-end;text-align:left;font-size:1.05rem;line-height:1.2;background:var(--card2);border:2px solid var(--line);border-left:8px solid var(--c,var(--red))}
+.grade .main:active{background:#26334d}
+.grade [data-m=ext]{--c:#d42a3a}.grade [data-m=mangueira]{--c:#4ea1ff}.grade [data-m=ocorrencia]{--c:#ff9f43}.grade [data-m=estoque]{--c:#b28dff}
+.grade [data-m=chk]{--c:#2fbf71}.grade [data-m=uso]{--c:#2ec4d6}.grade [data-m=pci]{--c:#ff7a45}.grade [data-m=mnt]{--c:#ffc83d}.grade [data-m=ler]{--c:#f7f9fc}.grade [data-m=cad]{--c:#8a99b8}.grade [data-m=qr]{--c:#8a99b8}
+.alerta{padding:12px;border-radius:10px;border:3px solid;margin:10px 0}
+.alerta.pare{background:#3b0d13;border-color:var(--bad)}.alerta.atencao{background:#3a2c05;border-color:var(--warn)}
+.cartao{border:2px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;background:var(--card)}.cartao.defeito{border-color:var(--bad)}
+.item{text-align:left}.pencil{display:block;height:10px;border-radius:3px;margin:6px 0;width:var(--w);background:var(--c);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%)}
+.q{background:var(--card);border-radius:10px;padding:10px;margin-bottom:10px}.q div{display:flex;gap:6px;margin-top:6px}.q button{margin:0;font-size:.85rem}
+.q button[aria-pressed=true]{background:#1f7a4a;border-color:#1f7a4a;color:#fff}
+.q button.nc[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.topo{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 4px}.linha3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.linha3 button{margin:8px 0;padding:10px 4px;font-size:.9rem}#busca{width:100%;box-sizing:border-box}</style></head><body>
+<div id="abertura" style="display:none;position:fixed;inset:0;z-index:9999;background:#0b0a08;align-items:center;justify-content:center" role="presentation">
+<video id="abv" muted playsinline preload="auto" poster="abertura.jpg" style="width:100%;height:100%;object-fit:contain;background:#0b0a08"><source src="abertura.mp4" type="video/mp4"></video>
+<button id="abp" style="position:absolute;right:14px;bottom:18px;width:auto;margin:0;padding:10px 18px;background:rgba(0,0,0,.55);border:1px solid #c8a24a;color:#f7e7b6;border-radius:999px">Pular</button>
+<button id="abs" aria-label="Ligar o som" style="position:absolute;left:14px;bottom:18px;width:auto;margin:0;padding:10px 14px;background:rgba(0,0,0,.55);border:1px solid #c8a24a;color:#f7e7b6;border-radius:999px">Som</button>
+</div>
+<header><b>Brigada Faber-Castell</b><div id="status" role="status"></div><button id="descartar" hidden>Descartar registro recusado pelo servidor</button></header>
+<main id="v"></main>
+<script>
+// Abertura com vídeo. Para desligar, troque ABERTURA_ATIVA por false.
+(function(){
+  const ABERTURA_ATIVA=true, el=document.getElementById('abertura');
+  let vistoNaSessao=false;try{vistoNaSessao=!!sessionStorage.getItem('abertura')}catch(e){}
+  // Não atrasa quem chega por QR/NFC (?id=), nem repete na mesma sessão, nem com "reduzir movimento"
+  const pula=!ABERTURA_ATIVA||/[?&]id=/.test(location.search)||vistoNaSessao||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(pula){el.remove();return}
+  try{sessionStorage.setItem('abertura','1')}catch(e){}
+  const vd=document.getElementById('abv');let fechado=false;
+  const fim=()=>{if(fechado)return;fechado=true;try{vd.pause()}catch(e){}el.style.transition='opacity .45s';el.style.opacity='0';setTimeout(()=>el.remove(),500)};
+  el.style.display='flex';
+  vd.onended=fim;vd.onerror=fim;
+  document.getElementById('abp').onclick=e=>{e.stopPropagation();fim()};
+  document.getElementById('abs').onclick=e=>{e.stopPropagation();vd.muted=!vd.muted;e.target.textContent=vd.muted?'Som':'Mudo'};
+  el.onclick=fim;
+  setTimeout(fim,7000);                       // nunca prende o aplicativo
+  const p=vd.play();if(p&&p.catch)p.catch(fim);
+})();
+</script>
+<script src="modulos.js"></script>
+<script>
+const $=id=>document.getElementById(id), v=$('v');
+const ITENS={acesso:'Acesso desobstruído',sinalizacao:'Sinalização visível',lacre:'Lacre e pino intactos',manometro:'Manômetro na faixa verde',mangueira:'Mangueira e bico sem danos'};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const set=(k,x)=>localStorage.setItem(k,JSON.stringify(x));
+let cfg=get('cfg',null), alvo=new URLSearchParams(location.search).get('id'), enviando=false, aviso='';
+
+// Fila offline no IndexedDB (aguenta fotos)
+const db=new Promise((ok,erro)=>{const r=indexedDB.open('brigada',1);r.onupgradeneeded=()=>r.result.createObjectStore('fila',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>erro(r.error)});
+const fila=async(modo,fn)=>{const d=await db;return new Promise((ok,erro)=>{const t=d.transaction('fila',modo),r=fn(t.objectStore('fila'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>erro(t.error)})};
+
+async function api(corpo){
+  const r=await fetch(cfg.url,{method:'POST',body:JSON.stringify({chave:cfg.chave,...corpo})});
+  return r.json();
+}
+let recusadas=[];
+async function estado(){
+  const n=(await fila('readonly',s=>s.getAll())).length;
+  const bd=$('descartar');if(bd){bd.hidden=!recusadas.length;bd.onclick=async()=>{
+    if(!confirm('Descartar '+recusadas.length+' registro(s) que o servidor recusou? Eles NÃO serão enviados. Refaça o registro corretamente depois.'))return;
+    for(const id of recusadas)await fila('readwrite',s=>s.delete(id));
+    recusadas=[];aviso='Registro recusado descartado.';await estado();}}
+  $('status').textContent=(navigator.onLine?'Conectado':'Sem internet')+'. '+(n?n+' aguardando envio. ':'Nada pendente. ')+aviso;
+}
+async function sincronizar(){
+  if(!cfg){ aviso='Configure o aplicativo.'; await estado(); return false; }
+  if(enviando){ await estado(); return false; }
+  if(!navigator.onLine){ aviso='Sem internet. Inspeções permanecem salvas no aparelho.'; await estado(); return false; }
+  enviando=true; aviso='Sincronizando com o servidor...'; await estado();
+  let sucesso=true, recusa='';
+  recusadas=[];
+  try{
+    for(const d of await fila('readonly',s=>s.getAll())){
+      const r=await api({acao:acaoDe(d),dados:d});
+      if(r && r.ok===true){
+        await fila('readwrite',s=>s.delete(d.id));
+      }else{
+        sucesso=false;
+        if(r&&r.ok===false)recusadas.push(d.id);
+        recusa='Servidor recusou '+(d.idExtintor||d.modulo)+': '+(r?.erro||'resposta sem confirmação')+'. ';
+      }
+    }
+    {
+      const c=await api({acao:'cadastros'});
+      if(c.ok)set('cad',c);
+      else recusa+='Listas não carregadas: '+c.erro+'. ';
+      const r=await api({acao:'listar'});
+      if(r && r.ok===true && Array.isArray(r.extintores)){
+        set('ext',r.extintores);
+        aviso='Servidor confirmou a sincronização e a lista foi atualizada.';
+      }else{
+        sucesso=false;
+        aviso='Não foi possível atualizar a lista: '+(r?.erro||'resposta inválida do servidor');
+      }
+    }
+  }catch(e){
+    sucesso=false;
+    aviso='Falha na comunicação: '+(e.message||'erro desconhecido')+'. Registros mantidos no aparelho. Em Configurações, use Testar servidor.';
+  }finally{
+    if(recusa) aviso=recusa+aviso;
+    enviando=false;
+    await estado();
+    if($('lista')) lista();
+  }
+  return sucesso;
+}
+function config(){
+  v.innerHTML=`<p>Configure este aparelho uma única vez.</p>
+  <label>URL do app da web<input id="u" value="${esc(cfg?.url)}"></label>
+  <label>Chave do app<input id="c" type="password" value="${esc(cfg?.chave)}"></label>
+  <label>Seu ID de bombeiro<input id="b" placeholder="BC-001" value="${esc(cfg?.bombeiro)}"></label>
+  <p id="m" role="alert"></p><button type="button" id="t">Testar servidor</button><button class="main" id="s">Salvar configuração</button>`;
+  $('t').onclick=async()=>{
+    const m=$('m');m.textContent='Testando...';
+    try{
+      const t=await (await fetch($('u').value.trim())).text();
+      try{const j=JSON.parse(t);m.textContent='Servidor respondeu. Versão '+j.versao+'. Módulos: '+j.modulos+', pesagem: '+j.pesagem+', cadastro: '+j.cadastro+', manutenção: '+j.manutencao+', checklist: '+j.checklist+', uso: '+j.uso+', PCI: '+j.pci+', locais: '+j.local+'.'}
+      catch(e){m.textContent='O servidor devolveu uma página de erro, não a API: '+t.replace(/<[^>]*>/g,' ').trim().slice(0,160)}
+    }catch(e){m.textContent='Sem resposta ('+e.message+'). Confira a URL, o acesso Qualquer pessoa e se algum arquivo .gs tem erro.'}
+  };
+  $('s').onclick=()=>{
+    const url=$('u').value.trim(),chave=$('c').value.trim(),bombeiro=$('b').value.trim().toUpperCase();
+    if(!url.startsWith('https://script.google.com/')||!chave||!bombeiro)return $('m').textContent='Preencha os três campos com a URL do Apps Script.';
+    cfg={url,chave,bombeiro};set('cfg',cfg);abrir();
+  };
+}
+function lista(){
+  const ext=get('ext',[]);
+  v.innerHTML=`<div class="topo"><button class="main" id="qr">Ler QR Code pela câmera</button>
+  <div class="linha3"><button id="a">Atualizar e enviar</button><button id="g">Configurações</button><button id="mn">Menu</button></div>
+  <input id="busca" type="search" placeholder="Buscar extintor (número, setor ou local)" autocomplete="off"></div><p id="cont" role="status"></p><div id="lista"></div>`;
+  $('mn').onclick=menu;$('a').onclick=sincronizar;$('g').onclick=config;$('qr').onclick=lerQr;
+  const norm=t=>String(t??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const LIM=40;
+  const desenhar=()=>{
+    const q=norm($('busca').value.trim());
+    const todos=ext.map((e,i)=>[e,i]).filter(([e])=>!q||norm(e.ID+' '+e.Setor+' '+e.Local_exato+' '+(e.ID_proprio||'')+' '+(e.Numero_cilindro||'')).includes(q));
+    const mostrar=q?todos.slice(0,200):todos.slice(0,LIM);
+    $('cont').textContent=todos.length?(mostrar.length<todos.length?'Mostrando '+mostrar.length+' de '+todos.length+'. Use a busca para achar o extintor.':todos.length+' extintor(es)'):'';
+    $('lista').innerHTML=mostrar.map(([e,i])=>{
+      const n=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5);
+      const [c,t]=isNaN(n)?['#8a99b8','Sem data de validade']:n<0?['#ff5a67','Vencido']:n<=30?['#ffc83d','Vence em '+n+' dias']:['#2fbf71','Em dia'];
+      return `<button class="item" data-i="${i}"><b>Nº ${esc(numeroDe(e))}</b> · ${esc(e.Setor)}<span class="pencil" style="--c:${c};--w:${Math.max(10,Math.min(100,(n||0)/3.65))}%"></span>${esc(e.Local_exato)}. ${esc((e.Tipo||'')+' '+(e.Capacidade||''))}. ${t}</button>`;
+    }).join('')||(ext.length?'<p>Nenhum extintor encontrado.</p>':'<p>Nenhum extintor salvo. Toque em Atualizar com internet.</p>');
+    v.querySelectorAll('.item').forEach(b=>b.onclick=()=>inspecao(ext[b.dataset.i]));
+  };
+  $('busca').oninput=desenhar;desenhar();
+}
+async function lerQr(){
+  if(!navigator.mediaDevices?.getUserMedia){
+    aviso='Este navegador não permite acesso à câmera. Abra pelo Chrome usando HTTPS.';
+    await estado();return;
+  }
+  if(!('BarcodeDetector' in window)){
+    aviso='Leitor QR nativo não disponível neste navegador. Atualize o Chrome ou use a busca manual do equipamento.';
+    await estado();return;
+  }
+  let stream=null, timer=null, fim=false;
+  const parar=()=>{fim=true;clearInterval(timer);stream?.getTracks().forEach(t=>t.stop())};
+  v.innerHTML=`<h2>Ler QR Code do extintor</h2><video id="qrvideo" playsinline autoplay style="width:100%;border-radius:12px;background:#111"></video><p id="qrm" role="status">Aponte a câmera para o QR Code.</p><button id="qrcancel">Cancelar</button>`;
+  $('qrcancel').onclick=()=>{parar();lista()};
+  try{
+    const detector=new BarcodeDetector({formats:['qr_code']});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(fim){parar();return}
+    const video=$('qrvideo');video.srcObject=stream;await video.play();
+    timer=setInterval(async()=>{
+      try{
+        const codes=await detector.detect(video);
+        if(fim||!codes.length)return;
+        const raw=(codes[0].rawValue||'').trim();
+        const r=resolverCodigo(raw);
+        if(r){parar();abrirResolvido(r)}
+        else $('qrm').textContent='Código lido ('+raw+'), mas não está cadastrado. Vincule a etiqueta em Cadastros.';
+      }catch(e){$('qrm').textContent='Erro ao ler QR: '+e.message}
+    },400);
+  }catch(e){
+    if(fim)return;
+    parar();
+    aviso='Não foi possível abrir a câmera: '+e.message;
+    await estado();lista();
+  }
+}
+async function comprimir(arquivo){
+  const img=await createImageBitmap(arquivo),f=Math.min(1,1280/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=img.width*f;c.height=img.height*f;
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.7).split(',')[1];
+}
+function pesagem(e){
+  const num=x=>Number(String(x??'').trim().replace(',','.')||NaN), kg=n=>n.toFixed(3).replace('.',',')+' kg';
+  const vazio=num(e.Peso_vazio_kg), cheio=num(e.Peso_cheio_kg);
+  if(!(vazio>0&&cheio>vazio)){aviso=e.ID+': cadastre peso vazio e cheio na planilha e atualize.';estado();return}
+  v.innerHTML=`<h2>Pesagem ${esc(e.ID)}</h2><p>Vazio ${kg(vazio)}. Cheio ${kg(cheio)}. Carga ${kg(cheio-vazio)}.${e.Validade_recarga?' Validade da carga: <b>'+esc(fmtData(e.Validade_recarga))+'</b>.':''}</p>
+  <label>Peso da balança (kg)<input id="p" inputmode="decimal" autocomplete="off"></label>
+  <p id="res" role="status" style="font-size:1.2rem;font-weight:700"></p><p id="val" role="status"></p><div id="troca"></div>
+  <button class="main" id="s" disabled>Salvar pesagem</button><button type="button" id="altval">Alterar data de validade (com justificativa)</button><button id="x">Voltar</button>`;
+  $('altval').onclick=()=>formValidade(e,()=>pesagem(e));
+  const avaliar=()=>{
+    const peso=num($('p').value), nominal=cheio-vazio, medida=peso-vazio;
+    if(!(peso>0))return null;
+    const pct=Math.round(Math.max(0,nominal-medida)/nominal*10000)/100;
+    const sus=medida<0||peso>cheio+0.1;
+    return {pct,medida,estado:sus?'VERIFICAR':pct>=10?'REPROVADO':'APROVADO'};
+  };
+  $('p').oninput=()=>{
+    const a=avaliar();$('s').disabled=!a;$('val').textContent='';
+    if(!a)return $('res').textContent='';
+    const [t,c]={VERIFICAR:['VERIFICAR o peso digitado','#ffc83d'],REPROVADO:['REPROVADO: troca do extintor','#ff5a67'],APROVADO:['APROVADO','#2fbf71']}[a.estado];
+    $('res').textContent=`${t}. CO2 medido ${kg(a.medida)}, perda ${String(a.pct).replace('.',',')}%.`;$('res').style.color=c;
+    if(a.estado!=='APROVADO')return;
+    const r=regraValidadePesagem(e.Validade_recarga,new Date());
+    $('val').textContent={
+      renovada:`A validade da carga será renovada por 1 ano ao salvar: ${dmyIso(r.anterior)} → ${dmyIso(r.nova||'')}.`,
+      atrasada:`Pesagem em atraso: a validade (${dmyIso(r.anterior||'')}) venceu há ${r.dias} dia(s) e NÃO será alterada. Providencie recarga ou troca.`,
+      cedo:`Faltam ${r.dias} dias para o vencimento (${dmyIso(r.anterior||'')}). A validade só é renovada em pesagem feita até ${JANELA_RENOVACAO_DIAS} dias antes do vencimento; nesta a data não muda.`,
+      sem_data:'Este extintor não tem data de validade na planilha: nada será alterado.'}[r.acao];
+    $('val').style.color=r.acao==='renovada'?'#2fbf71':'#ffc83d';
+  };
+  $('x').onclick=lista;
+  $('s').onclick=async()=>{
+    const a=avaliar();
+    $('s').disabled=true;
+    const d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,peso:num($('p').value)};
+    try{await fila('readwrite',s=>s.put(d))}catch(x){$('s').disabled=false;$('res').textContent='Não foi possível salvar no aparelho.';return}
+    $('p').disabled=true;
+    const tela=$('res'), texto=tela.textContent;
+    tela.textContent=texto+' Salvo no aparelho.';
+    await sincronizar();
+    const pendente=await fila('readonly',s=>s.get(d.id));
+    tela.textContent=texto+(pendente?' Aguardando envio.':' Enviado para a planilha.');
+    if(a&&a.estado==='APROVADO'){
+      const r=regraValidadePesagem(e.Validade_recarga,new Date()), novo=get('ext',[]).find(x=>x.ID===e.ID);
+      if(r.acao==='renovada')$('val').textContent=pendente?'A validade será renovada quando o envio for concluído.':
+        (novo&&fmtData(novo.Validade_recarga)===dmyIso(r.nova)?'Validade da carga renovada: '+dmyIso(r.anterior)+' → '+dmyIso(r.nova)+'.':'Enviado. Atualize a lista para ver a nova validade.');
+    }
+    if(a&&a.estado==='REPROVADO'&&!pendente){
+      const b=blocoTroca(e,`<b>REPROVADO na pesagem</b> (perda de ${String(a.pct).replace('.',',')}%): o extintor precisa ser trocado.`,'Reprovado na pesagem');
+      $('troca').innerHTML=b.html;b.ligar();
+    }
+  };
+}
+const numeroDe=e=>{const p=String(e.ID_proprio||'').trim();return p&&p.toUpperCase()!=='S/N'?p:String(e.ID)};
+function inspecao(e,loc){
+  const r={};let pos=null;
+  const bc=((get('cad',{}).bombeiros||[]).find(b=>b[0]===cfg.bombeiro)||[])[1]||'';
+  const exigido=loc&&loc.tipo?(loc.tipo+' '+(loc.cap||'')).trim():'';
+  const desvio=loc&&loc.tipo&&!atendeExigencia(loc.tipo,loc.cap,e);
+  const venc=blocoVencido(e);
+  v.innerHTML=`<h2>Extintor nº ${esc(numeroDe(e))}</h2>
+  <section class="cartao" id="cab"><p><b>${esc((e.Tipo||'')+' '+(e.Capacidade||''))}</b> · ID ${esc(e.ID)}${e.Numero_cilindro?' · Cilindro nº <b>'+esc(e.Numero_cilindro)+'</b>':''}</p>
+  <p>${esc(e.Setor)}${e.Setor&&e.Local_exato?' · ':''}${esc(e.Local_exato)}</p>
+  ${(()=>{const vd=e.Validade_recarga?fmtData(e.Validade_recarga):'';if(!vd)return '<p>Validade da carga: <b>sem data cadastrada</b></p>';
+    const dias=Math.ceil((new Date(e.Validade_recarga)-Date.now())/864e5),cor=dataVencida(e.Validade_recarga)?'#ff5a67':dias<=30?'#ffc83d':'inherit';
+    return '<p>Validade da carga: <b style="color:'+cor+'">'+esc(vd)+'</b>'+(dataVencida(e.Validade_recarga)?' (VENCIDA)':dias<=30?' (vence em '+dias+' dia(s))':'')+'</p>'})()}
+  ${loc?`<p>Local: <b>${esc(loc.nome)}</b> (${esc(loc.id)})${loc.ref?'. '+esc(loc.ref):''}</p>`:''}
+  ${exigido?`<p>Exigido neste local: <b>${esc(exigido)}</b> (definido pela Segurança do trabalho)</p>`:''}
+  <p>Inspetor: <b>${esc(bc||cfg.bombeiro)}</b>${bc?' ('+esc(cfg.bombeiro)+')':''}</p>
+  ${loc?'<p id="gps" role="status">Obtendo sua localização...</p>':''}</section>
+  <button type="button" id="altval">Alterar data de validade (com justificativa)</button>
+  <div id="avisos">${venc.html}</div>
+  ${desvio?`<div role="alert" class="alerta atencao">ATENÇÃO: este local exige ${esc(exigido)}, mas o extintor vinculado é ${esc((e.Tipo||'')+' '+(e.Capacidade||''))}. Não troque por conta própria. A inspeção será marcada "NÃO ATENDE" e a Segurança do trabalho deve ser avisada.</div>`:''}`+
+  `<div id="corpo">`+Object.entries(ITENS).map(([k,t])=>`<div class="q">${t}<div data-k="${k}">${['Conforme','Não conforme','N/A'].map(o=>`<button aria-pressed="false" class="${o=='Não conforme'?'nc':''}">${o}</button>`).join('')}</div></div>`).join('')+
+  `<label>Observação<textarea id="o" maxlength="500"></textarea></label><label>Foto<input id="f" type="file" accept="image/*" capture="environment"></label>
+  <p id="m" role="alert"></p><button class="main" id="s">Salvar inspeção</button></div><button id="x">Voltar</button>`;
+  venc.ligar();
+  $('altval').onclick=()=>formValidade(e,()=>inspecao(e,loc));
+  // Já inspecionado neste mês (no servidor ou pendente neste aparelho): avisa e pede confirmação para repetir
+  const mesmoMes=t=>{const a=new Date(t),b=new Date();return !isNaN(a)&&a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()};
+  fila('readonly',s=>s.getAll()).then(todas=>{
+    const pend=todas.filter(x=>x.idExtintor===e.ID&&mesmoMes(x.dataHora)).sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora)))[0];
+    const srv=e.Ultima_inspecao&&mesmoMes(e.Ultima_inspecao)?{q:e.Ultima_inspecao,n:e.Ultimo_inspetor||''}:null;
+    const j=pend&&(!srv||String(pend.dataHora)>String(srv.q))?{q:pend.dataHora,n:'este aparelho (ainda aguardando envio)'}:srv;
+    if(!j||!$('corpo'))return;
+    const quando=new Date(j.q).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    $('avisos').insertAdjacentHTML('beforeend',`<div role="alert" class="alerta atencao" id="ja"><b>JÁ INSPECIONADO neste mês:</b> em ${esc(quando)}${j.n?', por '+esc(j.n):''}. Não repita sem motivo.<br><button id="denovo">Inspecionar de novo mesmo assim</button></div>`);
+    $('corpo').hidden=true;
+    $('denovo').onclick=()=>{$('corpo').hidden=false;$('ja').remove()};
+  });
+  v.querySelectorAll('[data-k] button').forEach(b=>b.onclick=()=>{const g=b.parentNode;r[g.dataset.k]=b.textContent;[...g.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  if(String(e.Tipo).normalize('NFKD').replace(/\s/g,'').toUpperCase()==='CO2'){
+    const b=document.createElement('button');b.textContent='Pesar este CO2';b.onclick=()=>pesagem(e);
+    $('cab').after(b);
+  }
+  $('x').onclick=lista;
+  if(loc)capturarPosicao().then(p=>{pos=p;const g=$('gps');if(g){mostrarConferencia(g,p,loc);if(loc.lat==null)ofertarPosicao(g,p,loc)}},er=>{const g=$('gps');if(g){g.textContent='Localização indisponível ('+er+'). A inspeção pode ser salva, mas ficará marcada sem localização.';g.style.color='#ffc83d'}});
+  $('s').onclick=async()=>{
+    const arq=$('f').files[0];
+    if(Object.keys(ITENS).some(k=>!r[k]))return $('m').textContent='Responda todos os itens.';
+    if(Object.values(r).includes('Não conforme')&&!arq)return $('m').textContent='Tire uma foto da não conformidade.';
+    $('s').disabled=true;
+    let d;
+    try{
+      d={id:crypto.randomUUID(),dataHora:new Date().toISOString(),idExtintor:e.ID,idBombeiro:cfg.bombeiro,...r,observacao:$('o').value,foto:arq?await comprimir(arq):'',...(loc?{idLocal:loc.id,lat:pos?pos.lat:null,lng:pos?pos.lng:null,precisao:pos?pos.precisao:null}:{})};
+      await fila('readwrite',s=>s.put(d));
+    }catch(x){$('s').disabled=false;$('m').textContent='Não foi possível salvar no aparelho: '+(x.message||'erro desconhecido');return}
+    const m=$('m');
+    m.textContent='Inspeção salva no aparelho. Enviando...';
+    await sincronizar();
+    const pendente=await fila('readonly',s=>s.get(d.id));
+    m.textContent=pendente?'Inspeção salva no aparelho e aguardando envio. Não precisa salvar de novo.':'Inspeção recebida e confirmada pelo servidor.';
+    setTimeout(()=>{if(m.isConnected)lista()},2500);
+  };
+}
+async function abrir(){
+  if(!cfg)return config();
+  menu();await sincronizar();
+  if(!alvo)return;
+  const r=resolverCodigo(alvo);
+  if(r){alvo=null;abrirResolvido(r)}
+}
+addEventListener('online',sincronizar);addEventListener('offline',estado);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+estado();abrir();
+</script></body></html>
